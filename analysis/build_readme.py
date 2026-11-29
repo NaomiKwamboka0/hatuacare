@@ -70,7 +70,7 @@ Recorded respiratory illness peaked at {b3['peak']}% in {b3['peak_quarter']} (ba
 {img(b4, "Elective wait change 2019 to 2021")}
 
 Elective waits went from {b4['y2019']} to {b4['y2021']} weeks. The median country added {b4['median_change']} weeks, and
-{b4['similar']} of {b4['n']} countries moved within one week of that. The shock was close to even.
+only {b4['similar']} of {b4['n']} countries moved within one week of that. The shock was far from even: from {b4['least_change']} weeks ({b4['least']}) to {b4['most_change']} ({b4['most']}).
 
 {img(b5, "Nordic countries and Germany after 2021")}
 
@@ -86,7 +86,7 @@ The EU members went from {b6['eu_2019']} to {b6['eu_2024']}.
 {img(b7, "Spend per person, UK vs EU")}
 
 The UK spent ${b7['uk_avg']:,} per person a year on average against ${b7['eu_avg']:,} for the EU members ({b7['gap_pct']:+.1f}%).
-Money alone doesn't explain who recovered.
+Less money per person and more empty posts (below) go together with the UK's slower recovery; the data shows they travel together, not which one causes it.
 
 ## 3. The staff are tired, and empty posts make it worse
 
@@ -150,9 +150,9 @@ region-quarters (recall {x['test_recall']}) with {x['fp']} false alarms (precisi
 
 ## What this means for HatuaCare
 
-1. **Free the beds you already have.** ED pressure follows how full the hospital is. HatuaCare flags every patient ready to go home who is still in a bed.
+1. **Free the beds you already have.** The early-warning model leans most on beds per 1,000. HatuaCare flags every patient ready to go home who is still in a bed.
 2. **Give nurses their time back.** Burnout and empty posts move together. Speaking the Kardex instead of writing it goes straight at that.
-3. **Learn from those who recovered.** The Nordic countries and Germany cleared their backlogs; the UK didn't, on similar spend.
+3. **Learn from those who recovered.** The Nordic countries and Germany cleared their backlogs; the UK, with less spend per person and more empty posts, didn't.
 4. **Stop buying what the ward already has.** The dataset has no supply columns, so HatuaCare answers this at ward level: days of stock left, "too much, don't order", transfers between wards, expiring batches and the carbon from burning waste.
 5. **Warn early.** Use the model's list alongside bed and staffing numbers.
 

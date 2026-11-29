@@ -142,7 +142,7 @@ step("Elective waits in 2019 and 2021", "Each country's change in median wait.",
      "Sizing the backlog and checking whether countries moved alike.",
      f"The country average rose from {b4['y2019']} to {b4['y2021']} weeks; the median country added {b4['median_change']} weeks, and "
      f"{b4['similar']} of {b4['n']} countries moved within 1 week of that. Largest rise: {b4['most']} ({b4['most_change']:+.1f}); smallest: {b4['least']} ({b4['least_change']:+.1f}).",
-     "The shock was close to uniform; what differs is the recovery.")
+     f"The shock was not even: rises ran from {b4['least_change']} to {b4['most_change']} weeks. Recovery then split the countries further.")
 nordic = "; ".join(f"{k}: peak {v['peak']}, now {v['last']} weeks (2019: {v['y2019']}), back to 2019 level by {v['back_by']}"
                    for k, v in b5.items() if k != "chart")
 step("Sweden, Norway, Denmark, Finland and Germany after 2021", "Quarterly waits for the five countries the brief names.",
@@ -158,7 +158,7 @@ md("### Health spending")
 step("Spend per person: UK vs EU members", "Yearly bars and the whole-period average.", "b7_spend",
      "Testing whether the UK's slower recovery is about money.",
      f"Over 2018-2024 the UK averaged ${b7['uk_avg']:,} per person and the EU members ${b7['eu_avg']:,} ({b7['gap_pct']:+.1f}%).",
-     "Spending alone does not explain the gap in recovery; how capacity and staff are used matters as much.")
+     "The UK has less money per person and, as the next charts show, more empty posts: both go with its slower recovery. This shows they travel together, not that one causes the other.")
 
 md("### The workforce under strain")
 step("Burnout, year by year", "Mean of countries for each survey year.", "w1_burnout_years",
@@ -194,7 +194,7 @@ step("Vacancies against burnout", "Every region in every survey year.", "w2_vaca
 step("How the measures move together", "Correlation between performance and staff measures.", "m1_correlation",
      "Seeing which measures travel together.",
      f"ED 4-hour performance falls most with {m1['ed_most_negative']} (r = {m1['ed_most_negative_r']}) and rises most with {m1['ed_most_positive']} (r = {m1['ed_most_positive_r']}).",
-     "Emergency care depends on the rest of the hospital: full beds and tired, short staff slow the front door.")
+     "Emergency care depends on having the staff: fewer nurses and more empty posts go with slower emergency departments.")
 step("Kenya's nurses", "Kenya against the rest of the African Region and the high-income mean.", "k1_kenya",
      "Linking the analysis to the ward HatuaCare is built for.",
      f"Kenya has {k1['nurses']} nurses per 1,000 people against {k1['nurses_high_income']} in high-income countries, with {k1['vacancy']}% of posts empty. "
@@ -220,11 +220,11 @@ note("Checking whether a region could be warned before its ED slips.",
 
 md(f"""
 # **Actionable Insights and Recommendations**
-1. **Free the beds you already have.** ED pressure tracks how full the hospital is. Discharging patients who are ready on
+1. **Free the beds you already have.** The model leans most on beds, nurses and spend, and ED performance moves with empty posts and nurse numbers. Discharging patients who are ready on
    time is the cheapest capacity there is. HatuaCare flags every patient "ready to go home" who is still in a bed.
 2. **Give nurses their time back.** Burnout peaked in {w1['peak_year']} and is still above 2018; vacancies and burnout move
    together (r = {w2['r']}). Speaking the Kardex instead of writing it targets the 2+ hours a day nurses told us they spend on paperwork.
-3. **Learn from the systems that recovered.** The Nordic countries and Germany cleared their backlog; the UK did not, on similar or higher spend.
+3. **Learn from the systems that recovered.** The Nordic countries and Germany cleared their backlog; the UK, with lower spend per person and more empty posts, did not.
 4. **Stop buying what the ward already has, and stop losing what expires.** The dataset has no supply columns, so this part is answered
    at ward level by HatuaCare's stock tab: days left, "too much: don't order", transfers between wards, expiring batches and the carbon from burning waste.
 5. **Warn early.** A simple model gives a quarter-ahead list of regions likely to slip; review it with the bed and staffing numbers, don't act on it blindly.

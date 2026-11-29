@@ -1,0 +1,368 @@
+{
+ "overview": {
+  "perf_rows": 5936,
+  "work_rows": 1484,
+  "countries": 32,
+  "regions": 212,
+  "quarters": 28,
+  "perf_missing": 0,
+  "work_missing": 0,
+  "perf_duplicates": 0,
+  "work_duplicates": 0
+ },
+ "u1_distributions": {
+  "icu_occupancy_pct": {
+   "median": 75.5,
+   "min": 42.8,
+   "max": 94.2
+  },
+  "ed_4hr_pct": {
+   "median": 75.6,
+   "min": 31.8,
+   "max": 92.6
+  },
+  "elective_wait_weeks": {
+   "median": 11.5,
+   "min": 4.2,
+   "max": 45.2
+  },
+  "health_spend_per_capita_usd": {
+   "median": 5125.5,
+   "min": 23.0,
+   "max": 13988.0
+  },
+  "chart": "charts/u1_distributions.png"
+ },
+ "u2_workforce": {
+  "nurses_per_1000": {
+   "median": 9.9
+  },
+  "vacancy_rate_pct": {
+   "median": 8.0
+  },
+  "burnout_index": {
+   "median": 65.3
+  },
+  "chart": "charts/u2_workforce.png"
+ },
+ "b1_icu_shock": {
+  "pre": 71.2,
+  "acute": 81.3,
+  "change": 10.2,
+  "rose_in": 32,
+  "biggest": "Egypt",
+  "biggest_change": 19.9,
+  "smallest": "Australia",
+  "smallest_change": 0.5,
+  "chart": "charts/b1_icu_shock.png"
+ },
+ "b2_ed_quarterly": {
+  "pre_avg": 79.6,
+  "lowest": 62.9,
+  "lowest_quarter": "2022 Q3",
+  "lowest_phase": "Recovery",
+  "last": 70.5,
+  "last_quarter": "2024 Q4",
+  "chart": "charts/b2_ed_quarterly.png"
+ },
+ "b3_respiratory": {
+  "base": 8.68,
+  "peak": 10.96,
+  "peak_quarter": "2021 Q1",
+  "back_quarter": "2023 Q1",
+  "chart": "charts/b3_respiratory.png"
+ },
+ "b4_elective_2019_2021": {
+  "y2019": 9.4,
+  "y2021": 17.7,
+  "median_change": 7.8,
+  "similar": 6,
+  "n": 32,
+  "most": "France",
+  "most_change": 21.6,
+  "least": "New Zealand",
+  "least_change": 1.2,
+  "chart": "charts/b4_elective_2019_2021.png"
+ },
+ "b5_nordic_recovery": {
+  "Sweden": {
+   "peak": 16.4,
+   "last": 8.4,
+   "y2019": 8.9,
+   "back_by": "2022 Q3"
+  },
+  "Norway": {
+   "peak": 14.4,
+   "last": 7.5,
+   "y2019": 7.8,
+   "back_by": "2023 Q2"
+  },
+  "Denmark": {
+   "peak": 16.3,
+   "last": 8.9,
+   "y2019": 8.8,
+   "back_by": "2023 Q2"
+  },
+  "Finland": {
+   "peak": 13.5,
+   "last": 8.6,
+   "y2019": 8.5,
+   "back_by": "2022 Q3"
+  },
+  "Germany": {
+   "peak": 24.2,
+   "last": 9.1,
+   "y2019": 8.8,
+   "back_by": "2023 Q3"
+  },
+  "chart": "charts/b5_nordic_recovery.png"
+ },
+ "b6_uk_vs_eu_waits": {
+  "uk_2019": 7.8,
+  "uk_2024": 15.5,
+  "eu_2019": 8.9,
+  "eu_2024": 11.5,
+  "uk_peak": 15.8,
+  "uk_peak_year": 2023,
+  "table": [
+   {
+    "year": 2018,
+    "UK": 7.7,
+    "EU members (mean of 10)": 8.9
+   },
+   {
+    "year": 2019,
+    "UK": 7.8,
+    "EU members (mean of 10)": 8.9
+   },
+   {
+    "year": 2020,
+    "UK": 11.9,
+    "EU members (mean of 10)": 13.4
+   },
+   {
+    "year": 2021,
+    "UK": 13.8,
+    "EU members (mean of 10)": 19.2
+   },
+   {
+    "year": 2022,
+    "UK": 15.1,
+    "EU members (mean of 10)": 14.9
+   },
+   {
+    "year": 2023,
+    "UK": 15.8,
+    "EU members (mean of 10)": 12.6
+   },
+   {
+    "year": 2024,
+    "UK": 15.5,
+    "EU members (mean of 10)": 11.5
+   }
+  ],
+  "chart": "charts/b6_uk_vs_eu_waits.png"
+ },
+ "b7_spend": {
+  "uk_avg": 4781,
+  "eu_avg": 5537,
+  "gap_pct": -13.7,
+  "table": [
+   {
+    "year": 2018,
+    "UK": 4295.0,
+    "EU members (mean of 10)": 4975.0
+   },
+   {
+    "year": 2019,
+    "UK": 4437.0,
+    "EU members (mean of 10)": 5157.0
+   },
+   {
+    "year": 2020,
+    "UK": 4605.0,
+    "EU members (mean of 10)": 5336.0
+   },
+   {
+    "year": 2021,
+    "UK": 4773.0,
+    "EU members (mean of 10)": 5519.0
+   },
+   {
+    "year": 2022,
+    "UK": 4925.0,
+    "EU members (mean of 10)": 5729.0
+   },
+   {
+    "year": 2023,
+    "UK": 5126.0,
+    "EU members (mean of 10)": 5918.0
+   },
+   {
+    "year": 2024,
+    "UK": 5307.0,
+    "EU members (mean of 10)": 6126.0
+   }
+  ],
+  "chart": "charts/b7_spend.png"
+ },
+ "w1_burnout_years": {
+  "peak_year": 2022,
+  "peak": 72.1,
+  "first": 58.0,
+  "last": 63.4,
+  "chart": "charts/w1_burnout_years.png"
+ },
+ "w2_vacancy_vs_burnout": {
+  "r": 0.58,
+  "slope": 1.17,
+  "n": 1484,
+  "chart": "charts/w2_vacancy_vs_burnout.png"
+ },
+ "w3_uk_vs_eu_vacancy": {
+  "uk_avg": 12.9,
+  "eu_avg": 7.8,
+  "uk_last": 13.6,
+  "eu_last": 7.2,
+  "chart": "charts/w3_uk_vs_eu_vacancy.png"
+ },
+ "w4_burnout_after_2022": {
+  "uk_change": -4.2,
+  "others_change": -8.8,
+  "uk_2022": 74.1,
+  "uk_last": 69.9,
+  "chart": "charts/w4_burnout_after_2022.png"
+ },
+ "t1_cvd": {
+  "African Region": {
+   "first": 2.59,
+   "last": 3.43,
+   "change_pct": 32.4
+  },
+  "Eastern Mediterranean Region": {
+   "first": 6.06,
+   "last": 6.86,
+   "change_pct": 13.1
+  },
+  "European Region": {
+   "first": 10.17,
+   "last": 11.08,
+   "change_pct": 8.9
+  },
+  "Region of the Americas": {
+   "first": 7.34,
+   "last": 8.21,
+   "change_pct": 11.9
+  },
+  "South-East Asia Region": {
+   "first": 4.45,
+   "last": 5.6,
+   "change_pct": 25.8
+  },
+  "Western Pacific Region": {
+   "first": 8.76,
+   "last": 9.59,
+   "change_pct": 9.5
+  },
+  "chart": "charts/t1_cvd.png"
+ },
+ "t2_diabetes": {
+  "African Region": {
+   "first": 4.44,
+   "last": 5.18,
+   "change_pct": 16.6
+  },
+  "Eastern Mediterranean Region": {
+   "first": 20.82,
+   "last": 21.48,
+   "change_pct": 3.2
+  },
+  "European Region": {
+   "first": 6.45,
+   "last": 7.14,
+   "change_pct": 10.8
+  },
+  "Region of the Americas": {
+   "first": 11.08,
+   "last": 11.83,
+   "change_pct": 6.8
+  },
+  "South-East Asia Region": {
+   "first": 9.72,
+   "last": 10.49,
+   "change_pct": 7.9
+  },
+  "Western Pacific Region": {
+   "first": 7.37,
+   "last": 8.09,
+   "change_pct": 9.8
+  },
+  "chart": "charts/t2_diabetes.png"
+ },
+ "t3_cancer": {
+  "High income": {
+   "first": 664.36,
+   "last": 688.25,
+   "change_pct": 3.6
+  },
+  "Low income": {
+   "first": 77.14,
+   "last": 68.45,
+   "change_pct": -11.3
+  },
+  "chart": "charts/t3_cancer.png"
+ },
+ "m1_correlation": {
+  "ed_most_negative": "Vacancies",
+  "ed_most_negative_r": -0.41,
+  "ed_most_positive": "Nurses /1000",
+  "ed_most_positive_r": 0.39,
+  "chart": "charts/m1_correlation.png"
+ },
+ "k1_kenya": {
+  "nurses": 1.31,
+  "nurses_high_income": 11.3,
+  "vacancy": 9.8,
+  "burnout_last": 60.2,
+  "burnout_africa_last": 62.3,
+  "chart": "charts/k1_kenya.png"
+ },
+ "model": {
+  "rows": 5936,
+  "share_under_pressure": 30.2,
+  "train_rows": 4240,
+  "val_rows": 848,
+  "test_rows": 848,
+  "scores": [
+   {
+    "model": "Logistic regression",
+    "val_recall": 0.7,
+    "val_precision": 0.58
+   },
+   {
+    "model": "Decision tree",
+    "val_recall": 0.63,
+    "val_precision": 0.56
+   },
+   {
+    "model": "Random forest",
+    "val_recall": 0.7,
+    "val_precision": 0.64
+   }
+  ],
+  "best": "Random forest",
+  "test_recall": 0.6,
+  "test_precision": 0.69,
+  "tp": 181,
+  "fn": 119,
+  "fp": 83,
+  "tn": 465,
+  "top_features": [
+   "Beds /1000",
+   "Nurses /1000",
+   "Spend /person"
+  ],
+  "top_drop": 0.23,
+  "chart": "charts/x1_model.png"
+ }
+}

@@ -232,3 +232,7 @@ pytest -q
 ## Licence
 
 Apache-2.0. UI components from shadcn/ui (MIT) and Kokonut UI (MIT, `web/src/components/kokonutui/ai-voice.tsx`). Built by Naomi Kwamboka Onyancha, Nairobi.
+
+## Data analysis
+
+The Health Track questions answered with charts, a notebook and a simple early-warning model: see [analysis/README.md](analysis/README.md).
