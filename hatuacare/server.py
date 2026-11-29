@@ -136,6 +136,16 @@ def favicon():
     return FileResponse(STATIC / "favicon.svg")
 
 
+# Offline: the app's helper, its install card and icons (see web/public/sw.js)
+@app.get("/{name}", include_in_schema=False)
+def public_file(name: str):
+    files = {"sw.js": "no-cache", "manifest.webmanifest": None, "icon-192.png": None, "icon-512.png": None}
+    if name not in files or not (STATIC / name).is_file():
+        raise HTTPException(404)
+    headers = {"Cache-Control": files[name]} if files[name] else None
+    return FileResponse(STATIC / name, headers=headers)
+
+
 # React + shadcn build output (npm run build in web/)
 if (STATIC / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets")

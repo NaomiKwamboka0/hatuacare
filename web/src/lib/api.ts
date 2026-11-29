@@ -1,3 +1,5 @@
+import { extractOnPhone, isNetworkError, keepForLater, sendWaiting } from "./offline"
+
 export type Row = Record<string, string | number | boolean | null | unknown[]>
 
 export interface Status {
@@ -47,18 +49,28 @@ export const api = {
       json<{ text: string; language?: string }>(r),
     )
   },
+  // With no internet, the note is read on the phone with the same rules.
   extract: (transcript: string, ward: string) =>
     fetch("/api/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ transcript, ward }),
-    }).then((r) => json<Row>(r)),
+    }).then((r) => json<Row>(r)).catch((e) => {
+      if (isNetworkError(e)) return extractOnPhone(transcript, ward) as Row
+      throw e
+    }),
+  // With no internet, the approved note waits in the phone's outbox and is sent when the network is back.
   approve: (row: Row) =>
     fetch("/api/approve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ row }),
-    }).then((r) => json<{ saved_on_device: boolean; sent?: number; queued?: number; rows?: { Patients?: number; Supplies?: number } }>(r)),
+    }).then((r) => json<{ saved_on_device: boolean; sent?: number; queued?: number; rows?: { Patients?: number; Supplies?: number } }>(r))
+      .then((res) => { void sendWaiting(); return res })
+      .catch((e) => {
+        if (!isNetworkError(e)) throw e
+        return { saved_on_device: true, sent: 0, queued: keepForLater(row) }
+      }),
   sync: () => fetch("/api/sync", { method: "POST" }).then((r) => json<{ ok?: boolean; at?: string; patients?: number; supplies?: number }>(r)),
   handover: () => fetch("/api/handover").then((r) => json<SbarCard[]>(r)),
   dbr: (day: string, beds: number) =>

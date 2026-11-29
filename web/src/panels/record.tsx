@@ -153,7 +153,7 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true }: { voiceR
       const where = (res as { saved_on_device?: boolean }).saved_on_device ? "Saved" : "Saved in Google Sheets"
       toast.success(
         at?.Patients ? `${where}, Patients row ${at.Patients}` : at?.Supplies ? `${where}, Supplies row ${at.Supplies}`
-          : res.sent ? `Saved to the Google Sheet (${res.sent} row${res.sent > 1 ? "s" : ""})` : res.queued ? `Saved. ${res.queued} row(s) waiting for network` : "Saved on this device",
+          : res.sent ? `Saved to the Google Sheet (${res.sent} row${res.sent > 1 ? "s" : ""})` : res.queued ? `No internet, so it's saved on this phone. ${res.queued} note${res.queued > 1 ? "s" : ""} will send when the network is back` : "Saved on this device",
       )
       setRow(null)
       setTranscript("")

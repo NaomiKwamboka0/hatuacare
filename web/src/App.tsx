@@ -1,3 +1,4 @@
+import { sendWaiting, waiting } from "@/lib/offline"
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
 import { Activity, Bot, ClipboardList, LogOut, Mic, RefreshCw, Sheet, Wifi, WifiOff } from "lucide-react"
@@ -65,6 +66,28 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
     api.status().then(setStatus).catch(() => setStatus(null))
   }, [])
 
+  // Offline: show it, count the notes waiting on this phone, and send them when the network is back.
+  const [online, setOnline] = useState(navigator.onLine)
+  const [queued, setQueued] = useState(waiting())
+  useEffect(() => {
+    const flush = async () => {
+      const n = await sendWaiting()
+      if (n) toast.success(n > 1 ? `Back online: sent the ${n} notes that were waiting on this phone` : "Back online: sent the note that was waiting on this phone")
+    }
+    const up = () => { setOnline(true); void flush() }
+    const down = () => setOnline(false)
+    const count = (e: Event) => setQueued((e as CustomEvent<number>).detail)
+    window.addEventListener("online", up)
+    window.addEventListener("offline", down)
+    window.addEventListener("hatuacare-outbox", count)
+    void flush()
+    return () => {
+      window.removeEventListener("online", up)
+      window.removeEventListener("offline", down)
+      window.removeEventListener("hatuacare-outbox", count)
+    }
+  }, [])
+
   const voiceReady = !!status?.speech.available
 
   return (
@@ -84,6 +107,11 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
             <Badge variant={voiceReady ? "default" : "secondary"}>
               <Mic /> {voiceReady ? "OpenJarvis voice" : "Phone voice"}
             </Badge>
+            {(!online || queued > 0) && (
+              <Badge variant="secondary" title="Notes are read and saved on this phone, and sent when the network is back">
+                <WifiOff /> {online ? `${queued} waiting to send` : `Offline${queued ? ` · ${queued} waiting` : ""}`}
+              </Badge>
+            )}
             <Badge variant={status?.sheet_connected ? "default" : "outline"}>
               {status?.sheet_connected ? <Wifi /> : <WifiOff />}
               {status?.sheet_connected ? "Sheet live" : "Saving on device"}
