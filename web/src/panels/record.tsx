@@ -285,7 +285,7 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true }: { voiceR
             {supplies.length > 0 && (
               <div className="space-y-3">
                 <h3 className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-                  <Package className="size-4" /> Supplies → Stock_Ledger
+                  <Package className="size-4" /> Supplies → Supplies tab
                 </h3>
                 {supplies.map((sp, i) => (
                   <div key={`${sp.item_id}-${i}`} className="grid grid-cols-[1fr_5.5rem_6.5rem] items-center gap-2 rounded-lg border p-2">
