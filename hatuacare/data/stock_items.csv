@@ -3,14 +3,14 @@ gloves,Examination gloves,piece,gloves|glove|glavu|mipira ya mikono,7,7,60,10,0.
 syringe_5ml,Syringe 5 ml,piece,syringe|syringes|sindano|bomba ya sindano,7,7,60,8,0.006,sharps
 cannula,IV cannula,piece,cannula|cannulas|kanula|branula|venflon,7,7,60,40,0.005,sharps
 giving_set,IV giving set,piece,giving set|giving sets|drip set|iv set|dripu set|seti ya dripu,7,7,60,45,0.025,infectious
-saline_500,Normal saline 500 ml,bag,normal saline|saline|ns|maji ya chumvi,14,7,60,90,0.53,pharmaceutical
-ringers_500,Ringer's lactate 500 ml,bag,ringers|ringer's|ringer lactate|hartmann,14,7,60,110,0.53,pharmaceutical
-cotton_wool,Cotton wool 500 g,roll,cotton wool|cotton|pamba,14,7,90,250,0.5,infectious
-gauze,Gauze swab,piece,gauze|gauze swab|swabs|shashi,14,7,90,5,0.002,infectious
-paracetamol,Paracetamol 500 mg,tablet,paracetamol|panadol|panado,14,14,90,1,0.0006,pharmaceutical
-oxytocin,Oxytocin 10 IU,ampoule,oxytocin|pitocin|syntocinon,14,14,90,60,0.004,pharmaceutical
-ceftriaxone,Ceftriaxone 1 g,vial,ceftriaxone|rocephin|keftriaksoni,14,14,90,120,0.012,pharmaceutical
-mag_sulphate,Magnesium sulphate 50%,ampoule,magnesium sulphate|magnesium|mag sulphate|mgso4,14,14,90,150,0.012,pharmaceutical
-catheter,Urinary catheter,piece,catheter|catheters|katheta,14,7,90,80,0.02,infectious
+saline_500,Normal saline 500 ml,bag,normal saline|saline|ns|maji ya chumvi,14,14,60,90,0.53,pharmaceutical
+ringers_500,Ringer's lactate 500 ml,bag,ringers|ringer's|ringer lactate|hartmann,14,14,60,110,0.53,pharmaceutical
+cotton_wool,Cotton wool 500 g,roll,cotton wool|cotton|pamba,14,14,60,250,0.5,infectious
+gauze,Gauze swab,piece,gauze|gauze swab|swabs|shashi,14,14,60,5,0.002,infectious
+paracetamol,Paracetamol 500 mg,tablet,paracetamol|panadol|panado,14,14,60,1,0.0006,pharmaceutical
+oxytocin,Oxytocin 10 IU,ampoule,oxytocin|pitocin|syntocinon,14,14,60,60,0.004,pharmaceutical
+ceftriaxone,Ceftriaxone 1 g,vial,ceftriaxone|rocephin|keftriaksoni,14,14,60,120,0.012,pharmaceutical
+mag_sulphate,Magnesium sulphate 50%,ampoule,magnesium sulphate|magnesium|mag sulphate|mgso4,14,14,60,150,0.012,pharmaceutical
+catheter,Urinary catheter,piece,catheter|catheters|katheta,14,14,60,80,0.02,infectious
 mask,Surgical mask,piece,mask|masks|barakoa,7,7,60,10,0.003,infectious
-delivery_pack,Clean delivery kit,kit,delivery kit|delivery pack|mama pack|mama kit,14,7,60,350,0.3,infectious
+delivery_pack,Clean delivery kit,kit,delivery kit|delivery pack|mama pack|mama kit,14,14,60,350,0.3,infectious

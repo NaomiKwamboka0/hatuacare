@@ -37,34 +37,20 @@ Supplies are spoken too: *"tumetumia glavu 8, sindano 3 na dripu set 2"*, *"oxyt
 *"received 100 paracetamol, expires March 2027"*. HatuaCare understands use, receive, count, expire and waste in
 English and Kiswahili, and the nurse approves the lines before they are saved.
 
-### Google Sheets as the database
+### Google Sheets as the database (kept simple)
 
-| Tab | Written by | What it holds |
+| Tab | Who fills it | What a nurse sees |
 |---|---|---|
-| `Ward_Notes` | HatuaCare | Approved patient notes and bed events |
-| `Stock_Ledger` | HatuaCare | Approved supply events |
-| `Stock_Items` | Ward in-charge | Items, lead time, buffer, overstock limit, price, weight, waste stream |
-| `Stock_Dashboard` | Formulas | On hand, days left, action, suggested order, money tied up, expiring batches |
-| `Waste_Carbon` | Formulas | Money lost, kg of waste, kg CO₂e |
-| `Capacity` | Formulas | Admissions, discharges, patients still waiting to go home |
+| **Summary** | works itself out | 8 big numbers: patients waiting to go home, items out of stock, items to order, money on shelves we don't need, stock expiring soon, money lost to expiry, kg of waste, kg CO₂e |
+| **Stock** | works itself out | Ward · Item · In stock · Used per day · Days left · **What to do** (⛔ Out: request today / 🟠 Order 56 / ✋ Too much: don't order / ✅ OK) |
+| **Patients** | HatuaCare, after the nurse approves | Time · Ward · Bed · IP No. · What happened · BP · Pulse · Temp · SpO2 · Other readings · Warning · Medicine · Note |
+| **Supplies** | HatuaCare, after the nurse approves | Time · Ward · Item · What happened (Used, Received, Counted, Expired, Wasted) · Qty · Expiry date |
+| **Items** | ward in-charge, once | Item · Unit · Price · Days to deliver · Weight · Waste type · Other names |
 
-Make your own copy with `python scripts/build_sheet_template.py HatuaCare_Ward_Database.xlsx`, upload it to
-Google Drive, and open it as a Google Sheet. It comes with fictional example data so you can see it working.
-
-Jarvis can do the same by voice alone: *"Jarvis, chart bed 4: BP 150 over 100, pulse 112, temp 38.6."* Jarvis reads the
-entry and any warning back, waits for *"approve"* / *"ndio"*, then saves.
-
-```mermaid
-flowchart LR
-  N[Nurse speaks<br>English / Kiswahili] --> J[OpenJarvis<br>faster-whisper, local]
-  J --> X[HatuaCare extract<br>vitals + NEWS flags]
-  X --> R{Nurse checks<br>and approves}
-  R -- edit --> X
-  R -- approve --> D[(Device CSV<br>works offline)]
-  D --> S[(HATUA MAPPINGS sheet<br>HatuaCare_Ward_Notes tab)]
-  D --> H[SBAR handover]
-  D --> B[Daily Bed Return]
-```
+Nobody types into Patients or Supplies. One rule runs the stock: keep a buffer as long as the delivery time, and
+anything over 60 days of stock is too much. Make your own copy with
+`python scripts/build_sheet_template.py HatuaCare_Ward_Sheet.xlsx`, upload it to Google Drive and open it as a
+Google Sheet. It comes with made-up example rows so you can see it working.
 
 ## Run it
 
@@ -106,9 +92,9 @@ Add more components with `npx shadcn@latest add <name>`. For 21st.dev components
 
 ### Send approved notes to the Google Sheet
 
-1. Open the ward database sheet → **Extensions → Apps Script**, and paste [`apps_script/Code.gs`](apps_script/Code.gs).
-2. Under **Project Settings → Script properties**, add `HATUA_SECRET` with a long random value. Set the time zone to Nairobi.
-3. Run `setup()` once, then **Deploy → New deployment → Web app**, execute as you, access *Anyone*. Copy the `/exec` URL.
+1. Open the ward sheet → **Extensions → Apps Script**, and paste [`apps_script/Code.gs`](apps_script/Code.gs).
+2. Under **Project Settings**, set the time zone to Nairobi and add the script property `HATUA_SECRET` with a long random value.
+3. **Deploy → New deployment → Web app**, execute as you, access *Anyone*. Copy the `/exec` URL.
 4. Set the variables and restart:
 
 ```bash
@@ -116,8 +102,8 @@ export HATUA_SHEET_WEBHOOK="https://script.google.com/macros/s/…/exec"
 export HATUA_SHEET_SECRET="the same secret"
 ```
 
-Each approval adds rows to `Ward_Notes` and `Stock_Ledger`, so the in-charge can watch them arrive. HatuaCare also
-reads the sheet back (`Stock_Items`, the ledgers), so the sheet is the single source of truth. With no network,
+Each approval adds rows to **Patients** and **Supplies**, so the in-charge can watch them arrive. HatuaCare also
+reads the sheet back (Items, Patients, Supplies), so the sheet is the single source of truth. With no network,
 rows wait in `~/.hatuacare/queue.jsonl` and go out with the next approval, or with `POST /api/sync`.
 
 ### Use it from Jarvis

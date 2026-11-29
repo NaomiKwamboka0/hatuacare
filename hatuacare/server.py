@@ -42,7 +42,7 @@ app = FastAPI(title="HatuaCare", version="0.1.0")
 STATIC = Path(__file__).parent / "static"
 SHEET_URL = os.environ.get(
     "HATUA_SHEET_URL",
-    "https://docs.google.com/spreadsheets/d/1G8am2mv9SYOWh9ALbQ6RQms29_8T-rgVMVqTq38NTtE",
+    "https://docs.google.com/spreadsheets/d/1EzKTt8tHWr2fUsuAmXiPqs-M8r6GIgFlngbYbbP7TkE",
 )
 
 

@@ -1,10 +1,10 @@
 """Google Sheets is the database.
 
-Each tab is a table:
+Each tab is a table, with plain column names (see sheet_schema.py):
 
-    Ward_Notes    one row per approved patient note (vitals, events)
-    Stock_Ledger  one row per approved supply event (use, receive, count, expire, waste)
-    Stock_Items   the ward's item list: lead time, cost, weight, waste stream (set up once)
+    Patients  one row per approved patient note        (internally Ward_Notes)
+    Supplies  one row per approved supply event         (internally Stock_Ledger)
+    Items     the ward's item list, set up once         (internally Stock_Items)
 
 HatuaCare talks to the sheet through the Apps Script in apps_script/Code.gs
 (HATUA_SHEET_WEBHOOK). Every approved row is also kept in a CSV on the device,
@@ -20,6 +20,8 @@ import os
 from pathlib import Path
 
 import httpx
+
+from .sheet_schema import COLS, TAB, from_sheet, to_sheet
 
 DATA_DIR = Path(os.environ.get("HATUA_DATA_DIR", Path.home() / ".hatuacare"))
 
@@ -82,9 +84,10 @@ def _read_local(tab: str) -> list[dict]:
 def _post(tab: str, rows: list[dict]) -> bool:
     if not _webhook():
         return False
-    cols = TABLES[tab]
-    body = {"secret": _secret(), "tab": tab, "columns": cols,
-            "rows": [[_clean(r, cols)[c] for c in cols] for r in rows]}
+    cols = COLS[tab]
+    friendly = [to_sheet(tab, r) for r in rows]
+    body = {"secret": _secret(), "tab": TAB[tab], "columns": cols,
+            "rows": [[f.get(c, "") for c in cols] for f in friendly]}
     try:
         r = httpx.post(_webhook(), json=body, timeout=30, follow_redirects=True)
         return r.status_code == 200 and r.json().get("ok") is True
@@ -97,9 +100,10 @@ def read_sheet(tab: str) -> list[dict] | None:
     if not _webhook():
         return None
     try:
-        r = httpx.get(_webhook(), params={"secret": _secret(), "tab": tab}, timeout=30, follow_redirects=True)
+        r = httpx.get(_webhook(), params={"secret": _secret(), "tab": TAB.get(tab, tab)}, timeout=30,
+                      follow_redirects=True)
         data = r.json()
-        return data["rows"] if data.get("ok") else None
+        return [from_sheet(tab, row) for row in data["rows"]] if data.get("ok") else None
     except Exception:
         return None
 

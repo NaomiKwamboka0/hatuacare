@@ -13,18 +13,18 @@ itself and in the app.
 
 | Part of the question | What a nurse says | What lands in Google Sheets | What the ward sees |
 |---|---|---|---|
-| **Increase patient capacity** | "Bed 2 ready for discharge, waiting for bill" · "discharged home" · "admitted" | `Ward_Notes`: `ready_for_discharge`, `discharge`, `admission` rows | **Beds blocked now** and **bed-hours lost** (patients well enough to leave but still in a bed), average length of stay, discharge delay. Freeing a blocked bed costs nothing: it's capacity the hospital already has. Notes take seconds, not 2 to 4 hours, so nurse time goes back to patients. |
-| **Availability of essential supplies** | "Tumetumia glavu 8" · "we have 40 cannulas left" · "tumepokea sindano 100" | `Stock_Ledger`: `use`, `count`, `receive` rows | **On hand, daily use, days left** per item and ward; **Order now** before the stock runs out (lead time + buffer), **Stock-out: request now** when it has. |
-| **Reduce resource wastage** | "Oxytocin 3 zimeexpire" · "2 bags of saline broken" · "received 60 oxytocin, expiry December 2026" | `Stock_Ledger`: `expire`, `waste` rows; `batch_expiry` on receipts | **Money lost** to expiry and breakage; **may expire before use**: a batch the ward can't use up before its date, so it's used first or moved. |
-| **Cut unnecessary procurement** | (same rows) | `Stock_Dashboard` formulas | **Overstocked: do not order**, the money tied up on shelves, and **transfers**: "Take 504 gloves from Maternity instead of buying". |
-| **Lower environmental impact** | (same rows) | `Waste_Carbon` formulas + weights in `Stock_Items` | **Kilograms of waste** by stream (infectious, sharps, pharmaceutical) and **kg CO₂e**, with the avoidable share from expiry and breakage shown separately. |
+| **Increase patient capacity** | "Bed 2 ready for discharge, waiting for bill" · "discharged home" · "admitted" | **Patients**: rows saying *Ready to go home*, *Discharged*, *Admitted* | **Beds blocked now** and **bed-hours lost** (patients well enough to leave but still in a bed), average length of stay, discharge delay. Freeing a blocked bed costs nothing: it's capacity the hospital already has. Notes take seconds, not 2 to 4 hours, so nurse time goes back to patients. |
+| **Availability of essential supplies** | "Tumetumia glavu 8" · "we have 40 cannulas left" · "tumepokea sindano 100" | **Supplies**: *Used*, *Counted*, *Received* rows | **On hand, daily use, days left** per item and ward; **Order now** before the stock runs out (lead time + buffer), **Stock-out: request now** when it has. |
+| **Reduce resource wastage** | "Oxytocin 3 zimeexpire" · "2 bags of saline broken" · "received 60 oxytocin, expiry December 2026" | **Supplies**: *Expired*, *Wasted* rows; expiry date on receipts | **Money lost** to expiry and breakage; **may expire before use**: a batch the ward can't use up before its date, so it's used first or moved. |
+| **Cut unnecessary procurement** | (same rows) | **Stock** tab (formulas) | **Overstocked: do not order**, the money tied up on shelves, and **transfers**: "Take 504 gloves from Maternity instead of buying". |
+| **Lower environmental impact** | (same rows) | **Summary** tab (formulas) + weights in **Items** | **Kilograms of waste** by stream (infectious, sharps, pharmaceutical) and **kg CO₂e**, with the avoidable share from expiry and breakage shown separately. |
 
 ## Why Google Sheets is the database
 
 - Nurses and in-charges already know it, and it's free. 2 of the 7 nurses we surveyed said the tool must be free,
   and 4 said the Ministry or county should pay.
-- The ward in-charge can open the sheet and see everything with no app: the `Stock_Dashboard`, `Waste_Carbon` and
-  `Capacity` tabs are plain formulas over the rows HatuaCare writes.
+- The ward in-charge can open the sheet and see everything with no app: **Summary** shows eight big numbers and **Stock** says
+  what to do for each item, in plain words. Both are formulas over the rows HatuaCare writes.
 - The county or sub-county pharmacist can see every ward's stock in one place and move items between wards before
   buying more.
 - No lock-in: the data can be downloaded as CSV or Excel at any time.
@@ -42,7 +42,7 @@ itself and in the app.
 
 ## Honest limits
 
-- Unit prices and weights in `Stock_Items` are example values: each facility should enter its own KEMSA or supplier
+- Unit prices and weights in **Items** are example values: each facility should enter its own KEMSA or supplier
   prices.
 - The carbon factor (1.074 kg CO₂e per kg incinerated) comes from a UK hospital study (Rizan et al., 2021). It is
   approximate for Kenyan incinerators and open burning.

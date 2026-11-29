@@ -82,7 +82,8 @@ def load_catalogue(rows: Optional[Iterable[dict]] = None) -> list[StockItem]:
             aliases=[a.strip().lower() for a in str(r.get("aliases", "")).split("|") if a.strip()]
             + [str(r["item"]).lower()],
             lead_time_days=int(float(r.get("lead_time_days") or 7)),
-            safety_days=int(float(r.get("safety_days") or 7)),
+            # simple rule when the sheet doesn't say: keep a buffer as long as the delivery time
+            safety_days=int(float(r.get("safety_days") or r.get("lead_time_days") or 7)),
             max_days=int(float(r.get("max_days") or 60)),
             unit_cost_ksh=float(r.get("unit_cost_ksh") or 0),
             unit_weight_kg=float(r.get("unit_weight_kg") or 0),
@@ -178,10 +179,22 @@ def _day(s: str) -> date:
     return datetime.fromisoformat(str(s)[:16]).date()
 
 
+def _with_ids(ledger: Iterable[dict], catalogue: list[StockItem]) -> list[dict]:
+    """Rows read from the sheet carry the item name only; match it to the item list."""
+    by_name = {c.item.lower(): c.item_id for c in catalogue}
+    out = []
+    for r in ledger:
+        if not r.get("item_id"):
+            r = {**r, "item_id": by_name.get(str(r.get("item", "")).strip().lower(), "")}
+        out.append(r)
+    return out
+
+
 def stock_status(ledger: Iterable[dict], catalogue: list[StockItem], *, today: Optional[date] = None,
                  window_days: int = 14) -> list[dict]:
     """One row per ward and item: on hand, daily use, days of cover and what to do."""
     today = today or date.today()
+    ledger = _with_ids(ledger, catalogue)
     cat = {c.item_id: c for c in catalogue}
     by: dict[tuple[str, str], list[dict]] = {}
     for r in ledger:
@@ -258,6 +271,7 @@ def _add_transfers(rows: list[dict]) -> None:
 def waste_summary(ledger: Iterable[dict], catalogue: list[StockItem], *, since: Optional[date] = None) -> dict:
     """Money and kilograms lost to expiry and waste, plus the waste stream
     created by what was used, and its rough carbon cost."""
+    ledger = _with_ids(ledger, catalogue)
     cat = {c.item_id: c for c in catalogue}
     lost_ksh = 0.0
     lost_units: dict[str, float] = {}
