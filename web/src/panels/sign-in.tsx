@@ -179,8 +179,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
                   Send a new code
                 </button>
               </div>
-              {left === 0 && !msg && <p className="text-sm text-red-600">The code has expired. Send a new one.</p>}
-              {msg && <p className="text-sm text-red-600">{msg}</p>}
+              {left === 0 && <p className="text-sm text-red-600">The code has expired. Send a new one.</p>}
+              {msg && left > 0 && <p className="text-sm text-red-600">{msg}</p>}
               {sent?.dev_code && <p className="text-center text-xs text-muted-foreground">Demo code: {sent.dev_code}</p>}
             </div>
           )}
