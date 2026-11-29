@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HatuaCare: speak your Kardex</title>
+<style>
+  :root { --ink:#1d2433; --muted:#5d6678; --line:#d9dee7; --bg:#f6f7f9; --card:#fff;
+          --teal:#0f766e; --teal-soft:#e6f4f2; --red:#b42318; --red-soft:#fdecea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:14px 16px; background:var(--teal); color:#fff; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:19px; }
+  header small { opacity:.85; }
+  nav { display:flex; gap:4px; padding:8px 12px 0; }
+  nav button { flex:1; border:0; padding:10px 6px; border-radius:10px 10px 0 0; background:#e8ebf0; font-weight:600; color:var(--muted); }
+  nav button[aria-selected="true"] { background:var(--card); color:var(--teal); }
+  main { max-width:760px; margin:0 auto; }
+  section { background:var(--card); margin:0 12px 16px; padding:16px; border-radius:0 0 12px 12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label.inline { font-size:14px; color:var(--muted); }
+  select, input, textarea { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; width:100%; background:#fff; }
+  textarea { min-height:110px; }
+  .mic { width:100%; padding:18px; font-size:18px; font-weight:700; border:0; border-radius:14px; background:var(--teal); color:#fff; margin:12px 0 6px; }
+  .mic.on { background:var(--red); }
+  .btn { padding:11px 16px; border-radius:10px; border:1px solid var(--teal); background:#fff; color:var(--teal); font-weight:600; }
+  .btn.primary { background:var(--teal); color:#fff; }
+  .hint { color:var(--muted); font-size:14px; margin:4px 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin:12px 0; }
+  .grid label { font-size:13px; color:var(--muted); display:block; }
+  .flags { list-style:none; padding:0; margin:10px 0; }
+  .flags li { background:var(--red-soft); color:var(--red); padding:8px 10px; border-radius:8px; margin-bottom:6px; font-weight:600; }
+  .ok { background:var(--teal-soft); color:var(--teal); padding:10px; border-radius:8px; margin-top:10px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; }
+  .card.flag { border-color:var(--red); }
+  .card h3 { margin:0 0 6px; font-size:16px; }
+  .card p { margin:3px 0; font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .status { font-size:13px; }
+  a { color:inherit; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>HatuaCare</h1><small>Sema, kagua, hifadhi · Speak, check, save</small></div>
+  <div class="status" id="status">Checking OpenJarvis…</div>
+</header>
+<main>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="record">Record</button>
+    <button role="tab" aria-selected="false" data-tab="handover">Handover</button>
+    <button role="tab" aria-selected="false" data-tab="dbr">Bed return</button>
+  </nav>
+
+  <section id="tab-record">
+    <div class="row">
+      <div style="flex:1;min-width:140px"><label class="inline" for="ward">Ward / Wodi</label>
+        <input id="ward" placeholder="e.g. Maternity"></div>
+      <div style="flex:1;min-width:140px"><label class="inline" for="lang">Language / Lugha</label>
+        <select id="lang">
+          <option value="">English + Kiswahili (auto)</option>
+          <option value="en">English</option>
+          <option value="sw">Kiswahili</option>
+        </select></div>
+    </div>
+    <button class="mic" id="mic">🎙️ Tap and speak / Gusa uongee</button>
+    <p class="hint">Say the bed, then the vitals. Use a hospital number, never the patient's name.
+      Example: "Bed 4, IP 20231, BP 150 over 100, pulse 112, temp 38.6, sats 93, alert, given paracetamol 1 g."</p>
+    <label class="inline" for="transcript">What we heard (fix anything wrong)</label>
+    <textarea id="transcript" placeholder="Your words appear here…"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="check">Check note</button>
+    </div>
+
+    <div id="review" hidden>
+      <h2 style="font-size:17px;margin:18px 0 4px">Check before saving</h2>
+      <p class="hint">Nothing is saved until you approve. Change any box that is wrong.</p>
+      <ul class="flags" id="flags"></ul>
+      <div class="grid" id="fields"></div>
+      <label class="inline" for="notes">Kardex note</label>
+      <textarea id="notes"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="approve">✓ Approve and save</button>
+        <button class="btn" id="discard">Discard</button>
+      </div>
+    </div>
+    <div class="ok" id="saved" hidden></div>
+  </section>
+
+  <section id="tab-handover" hidden>
+    <div class="row" style="justify-content:space-between">
+      <h2 style="font-size:17px;margin:0">Shift handover (SBAR)</h2>
+      <button class="btn" id="loadHandover">Refresh</button>
+    </div>
+    <p class="hint">Latest approved note per bed. Patients with a warning come first.</p>
+    <div id="cards"></div>
+  </section>
+
+  <section id="tab-dbr" hidden>
+    <div class="row">
+      <div style="flex:1;min-width:140px"><label class="inline" for="day">Date</label><input id="day" type="date"></div>
+      <div style="flex:1;min-width:140px"><label class="inline" for="beds">Beds in ward</label><input id="beds" type="number" min="0" placeholder="optional"></div>
+      <button class="btn" id="loadDbr" style="align-self:flex-end">Build</button>
+    </div>
+    <p class="hint">Daily Bed Return counted from the notes you approved today.</p>
+    <table id="dbrTable"><thead><tr><th>Ward</th><th class="num">Admitted</th><th class="num">Discharged</th><th class="num">Transferred</th><th class="num">Died</th><th class="num">Occupied</th><th class="num">Flagged</th></tr></thead><tbody></tbody></table>
+    <p class="hint" id="sheetLink"></p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let current = null, recorder = null, chunks = [], speechOK = false, recog = null;
+
+const FIELDS = [
+  ["bed","Bed / Kitanda"],["patient_ref","IP / hospital no."],["event","Event"],
+  ["bp_systolic","BP systolic"],["bp_diastolic","BP diastolic"],["pulse_bpm","Pulse"],
+  ["temp_c","Temp °C"],["resp_rate","Resp rate"],["spo2_pct","SpO2 %"],["pain_score","Pain /10"],
+  ["blood_sugar_mmol","Blood sugar mmol/L"],["urine_ml","Urine ml"],["fetal_heart_bpm","Fetal heart"],
+  ["cervix_cm","Cervix cm"],["contractions_per_10min","Contractions /10 min"],["medications","Medication given"],
+];
+
+// tabs
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  ["record","handover","dbr"].forEach(t => $("tab-"+t).hidden = t !== b.dataset.tab);
+  if (b.dataset.tab === "handover") loadHandover();
+  if (b.dataset.tab === "dbr") loadDbr();
+});
+
+async function status() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    speechOK = !!(s.speech && s.speech.available);
+    $("status").textContent = (speechOK ? "OpenJarvis voice ready" : "Using phone voice (OpenJarvis offline)")
+      + " · " + (s.sheet_connected ? "Sheet live" : "Saving on this device");
+    const a = document.createElement("a"); a.href = s.sheet_url; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "Open the HATUA MAPPINGS sheet";
+    $("sheetLink").replaceChildren(a);
+  } catch { $("status").textContent = "Server not reachable"; }
+}
+
+// --- voice: OpenJarvis first, browser speech as a fallback
+$("mic").onclick = async () => {
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  if (recog) { recog.stop(); return; }
+  if (speechOK && navigator.mediaDevices && window.MediaRecorder) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = []; recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      setMic(false, "Transcribing with OpenJarvis…");
+      const fd = new FormData();
+      fd.append("file", new Blob(chunks, { type: recorder.mimeType }), "note.webm");
+      fd.append("language", $("lang").value);
+      try {
+        const r = await fetch("/api/transcribe", { method: "POST", body: fd });
+        if (!r.ok) throw new Error(await r.text());
+        const j = await r.json();
+        $("transcript").value = ($("transcript").value + " " + j.text).trim();
+        check();
+      } catch (e) { alertBox("Voice could not be transcribed. Type the note or try again."); }
+      setMic(false);
+      recorder = null;
+    };
+    recorder.start(); setMic(true);
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alertBox("This phone has no voice input. Please type the note."); return; }
+  recog = new SR();
+  recog.lang = $("lang").value === "sw" ? "sw-KE" : "en-KE";
+  recog.continuous = true; recog.interimResults = true;
+  const base = $("transcript").value;
+  recog.onresult = e => {
+    let t = ""; for (const r of e.results) t += r[0].transcript + " ";
+    $("transcript").value = (base + " " + t).trim();
+  };
+  recog.onend = () => { recog = null; setMic(false); check(); };
+  recog.start(); setMic(true);
+};
+
+function setMic(on, label) {
+  $("mic").classList.toggle("on", on);
+  $("mic").textContent = label || (on ? "⏹ Tap to stop / Gusa kusimamisha" : "🎙️ Tap and speak / Gusa uongee");
+}
+
+function alertBox(msg) { $("saved").hidden = false; $("saved").textContent = msg; }
+
+// --- check → editable review
+$("check").onclick = check;
+async function check() {
+  const transcript = $("transcript").value.trim();
+  if (!transcript) return;
+  $("saved").hidden = true;
+  const r = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript, ward: $("ward").value }) });
+  current = await r.json();
+  const flags = $("flags"); flags.replaceChildren();
+  (current.flags ? current.flags.split("; ") : []).forEach(f => {
+    const li = document.createElement("li"); li.textContent = "⚠ " + f; flags.appendChild(li);
+  });
+  if (current.news_score !== "" && current.news_score !== null) {
+    const li = document.createElement("li");
+    li.style.cssText = "background:var(--teal-soft);color:var(--teal)";
+    li.textContent = "Early warning (NEWS) score: " + current.news_score;
+    flags.appendChild(li);
+  }
+  const grid = $("fields"); grid.replaceChildren();
+  FIELDS.forEach(([k, label]) => {
+    const wrap = document.createElement("div");
+    const l = document.createElement("label"); l.textContent = label; l.htmlFor = "f_" + k;
+    const i = document.createElement("input"); i.id = "f_" + k; i.value = current[k] ?? "";
+    if (current[k] === null || current[k] === "") i.placeholder = "not heard";
+    wrap.append(l, i); grid.appendChild(wrap);
+  });
+  $("notes").value = current.notes || current.transcript;
+  $("review").hidden = false;
+}
+
+$("approve").onclick = async () => {
+  if (!current) return;
+  FIELDS.forEach(([k]) => current[k] = $("f_" + k).value);
+  current.notes = $("notes").value;
+  current.ward = $("ward").value || current.ward;
+  const r = await fetch("/api/approve", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ row: current }) });
+  const j = await r.json();
+  $("review").hidden = true; $("transcript").value = ""; current = null;
+  alertBox(j.sent ? "Saved and sent to the sheet ✓" :
+           j.queued ? `Saved on this device. ${j.queued} note(s) waiting for network.` :
+           "Saved on this device ✓");
+};
+$("discard").onclick = () => { $("review").hidden = true; current = null; };
+
+// --- handover
+$("loadHandover").onclick = loadHandover;
+async function loadHandover() {
+  const cards = await (await fetch("/api/handover")).json();
+  const box = $("cards"); box.replaceChildren();
+  if (!cards.length) { box.textContent = "No approved notes yet."; return; }
+  cards.forEach(c => {
+    const d = document.createElement("div"); d.className = "card" + (c.recommendation === "Review now" ? " flag" : "");
+    const h = document.createElement("h3"); h.textContent = `${c.ward || "Ward"} · Bed ${c.bed}`;
+    d.appendChild(h);
+    [["S", c.situation], ["B", c.background], ["A", c.assessment], ["R", c.recommendation], ["Last check", c.last_check]]
+      .forEach(([k, v]) => { const p = document.createElement("p"); const b = document.createElement("b");
+        b.textContent = k + ": "; p.append(b, document.createTextNode(v)); d.appendChild(p); });
+    box.appendChild(d);
+  });
+}
+
+// --- daily bed return
+$("day").value = new Date().toISOString().slice(0, 10);
+$("loadDbr").onclick = loadDbr;
+async function loadDbr() {
+  const q = new URLSearchParams({ day: $("day").value, beds_total: $("beds").value || 0 });
+  const j = await (await fetch("/api/dbr?" + q)).json();
+  const tb = $("dbrTable").querySelector("tbody"); tb.replaceChildren();
+  const wards = Object.entries(j.wards);
+  if (!wards.length) { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 7; td.textContent = "No notes for this day."; return; }
+  wards.forEach(([name, w]) => {
+    const tr = tb.insertRow();
+    [name, w.admissions, w.discharges, w.transfers_out, w.deaths,
+     w.occupied_beds + (w.occupancy_pct !== undefined ? ` (${w.occupancy_pct}%)` : ""), w.patients_flagged]
+      .forEach((v, i) => { const td = tr.insertCell(); td.textContent = v; if (i) td.className = "num"; });
+  });
+}
+
+status();
+</script>
+</body>
+</html>

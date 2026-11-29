@@ -1,0 +1,135 @@
+# HatuaCare
+
+**Speak the Kardex. Check it. Save it.**
+
+HatuaCare lets a Kenyan nurse or midwife say a patient note out loud, in English, Kiswahili or a mix, and get a clean
+Kardex entry back in seconds. She checks every number, fixes anything misheard, and approves. Only then is it saved,
+as one row in the ward's Google Sheet. The Daily Bed Return and the SBAR shift handover are then built from those rows,
+so nothing is written twice.
+
+Voice runs on [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), locally, on a ward laptop. Patient audio does not
+have to leave the facility.
+
+Built for the **10Alytics Global Hackathon 2026, Health Track** (*Healthcare Capacity, Supplies and Waste*).
+Why we built it, with the numbers: [evidence/case_study.md](evidence/case_study.md).
+
+---
+
+## The problem in one line
+
+In our survey of Kenyan nurses, 4 of 7 spend two hours or more a day on notes, Kardex and registers. 6 of 7 named
+burnout. 5 of 7 said they would rather speak and approve than write.
+
+## What it does
+
+| Screen | What happens |
+|---|---|
+| **Record** | Tap, speak, stop. OpenJarvis turns speech into text. HatuaCare pulls out bed, IP number, BP, pulse, temperature, breathing rate, SpO2, pain, blood sugar, urine, fetal heart, cervix, contractions and medication given. It works out a NEWS early-warning score and flags danger signs (severe BP, abnormal fetal heart, low SpO2, numbers that look misheard). The nurse edits and approves. |
+| **Handover** | One SBAR card per bed from the latest approved note, flagged patients first. |
+| **Bed return** | Admissions, discharges, transfers, deaths and occupied beds per ward for the day, counted from approved notes. |
+
+Jarvis can do the same by voice alone: *"Jarvis, chart bed 4: BP 150 over 100, pulse 112, temp 38.6."* Jarvis reads the
+entry and any warning back, waits for *"approve"* / *"ndio"*, then saves.
+
+```mermaid
+flowchart LR
+  N[Nurse speaks<br>English / Kiswahili] --> J[OpenJarvis<br>faster-whisper, local]
+  J --> X[HatuaCare extract<br>vitals + NEWS flags]
+  X --> R{Nurse checks<br>and approves}
+  R -- edit --> X
+  R -- approve --> D[(Device CSV<br>works offline)]
+  D --> S[(HATUA MAPPINGS sheet<br>HatuaCare_Ward_Notes tab)]
+  D --> H[SBAR handover]
+  D --> B[Daily Bed Return]
+```
+
+## Run it
+
+You need Python 3.11+.
+
+```bash
+# 1. OpenJarvis (voice)
+curl -fsSL https://open-jarvis.github.io/OpenJarvis/install.sh | bash
+uv pip install "openjarvis[speech]"   # adds faster-whisper
+jarvis serve                          # API on http://127.0.0.1:8000
+
+# 2. HatuaCare
+git clone https://github.com/NaomiKwamboka0/hatuacare && cd hatuacare
+pip install -e ".[dev]"
+export HATUA_FACILITY="Machakos Level 5 – Maternity"
+uvicorn hatuacare.server:app --host 0.0.0.0 --port 8090
+```
+
+Open `http://localhost:8090` on the laptop. Phones on the ward need HTTPS before the browser allows the microphone.
+The quickest way is `tailscale serve 8090` or `cloudflared tunnel --url http://localhost:8090`.
+If OpenJarvis is not running, the page falls back to the phone's own voice typing (en-KE / sw-KE) or plain typing.
+
+### Send approved notes to the Google Sheet
+
+1. Open the HATUA MAPPINGS sheet → **Extensions → Apps Script**, and paste [`apps_script/Code.gs`](apps_script/Code.gs).
+2. Under **Project Settings → Script properties**, add `HATUA_SECRET` with a long random value.
+3. **Deploy → New deployment → Web app**, execute as you, access *Anyone*. Copy the `/exec` URL.
+4. Set the variables and restart:
+
+```bash
+export HATUA_SHEET_WEBHOOK="https://script.google.com/macros/s/…/exec"
+export HATUA_SHEET_SECRET="the same secret"
+```
+
+Each approval adds a row to the `HatuaCare_Ward_Notes` tab, so the in-charge can watch notes arrive. With no network,
+rows wait in `~/.hatuacare/queue.jsonl` and go out with the next approval, or with `POST /api/sync`.
+
+### Use it from Jarvis
+
+```python
+import hatuacare.jarvis_tool            # registers hatuacare_chart / _approve / _handover
+from openjarvis import Jarvis
+Jarvis().ask("Chart bed 4: BP 150 over 100, pulse 112, temp 38.6, sats 93",
+             tools=["hatuacare_chart", "hatuacare_approve", "hatuacare_handover"])
+```
+
+The agent instructions are in [`skills/hatuacare-nurse/SKILL.md`](skills/hatuacare-nurse/SKILL.md). Install them with:
+
+```bash
+jarvis skill install github:NaomiKwamboka0/hatuacare/skills/hatuacare-nurse --url https://github.com/NaomiKwamboka0/hatuacare
+```
+
+### Tests
+
+```bash
+pytest -q
+```
+
+## Settings
+
+| Variable | Default | What it is |
+|---|---|---|
+| `OPENJARVIS_URL` | `http://127.0.0.1:8000` | Where `jarvis serve` runs |
+| `OPENJARVIS_MODEL` | `default` | Local model used to tidy the narrative note (optional) |
+| `HATUA_SHEET_WEBHOOK` | – | Apps Script web app URL |
+| `HATUA_SHEET_SECRET` | – | Shared secret checked by the script |
+| `HATUA_FACILITY` | – | Facility and ward label written on each row |
+| `HATUA_DATA_DIR` | `~/.hatuacare` | Device copy and offline queue |
+
+## Safety and privacy
+
+- **The nurse decides.** Nothing is saved without approval, and every extracted number can be edited first.
+  Numbers come only from rules that match what was said. The optional language model only tidies the narrative note
+  and is told not to add vitals.
+- **The NEWS score is a prompt, not a diagnosis.** It is worked out only when at least three vital signs were heard,
+  so a half-recorded note is never reported as low risk.
+- **No patient names.** The app asks for bed and IP number. Kenya's Data Protection Act 2019 treats health data as
+  sensitive personal data, so a facility using this for real should register with the ODPC, keep the sheet restricted
+  to ward staff, and run OpenJarvis locally.
+- This is a hackathon prototype. It has not been clinically validated and is not a medical device.
+
+## Roadmap
+
+- Pilot with the midwives in Machakos who answered the survey
+- Export the bed return in the Ministry of Health format, plus a SHA claim-ready discharge summary
+- Swahili number words (*mia moja ishirini juu ya themanini*) and more drug names in the hotword list
+- Partograph view for labour ward
+
+## Licence
+
+Apache-2.0. Built by Naomi Kwamboka Onyancha, Nairobi.
