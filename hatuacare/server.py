@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import jarvis, store
@@ -29,6 +30,16 @@ SHEET_URL = os.environ.get(
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/favicon.svg")
+def favicon():
+    return FileResponse(STATIC / "favicon.svg")
+
+
+# React + shadcn build output (npm run build in web/)
+if (STATIC / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets")
 
 
 @app.get("/api/status")

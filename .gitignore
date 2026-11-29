@@ -7,3 +7,5 @@ __pycache__/
 ward_notes.csv
 queue.jsonl
 *.responses.csv
+web/node_modules/
+web/dist/

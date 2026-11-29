@@ -64,6 +64,23 @@ Open `http://localhost:8090` on the laptop. Phones on the ward need HTTPS before
 The quickest way is `tailscale serve 8090` or `cloudflared tunnel --url http://localhost:8090`.
 If OpenJarvis is not running, the page falls back to the phone's own voice typing (en-KE / sw-KE) or plain typing.
 
+### The interface
+
+The app in `web/` is React + Tailwind with [shadcn/ui](https://ui.shadcn.com) components (Card, Tabs, Alert, Badge,
+Input, Textarea, Native Select, Spinner, Sonner toasts). The recorder is the **AI Voice** component by
+[Kokonut UI](https://kokonutui.com) (the same one listed on 21st.dev), wired to the real microphone level, so the
+waveform moves with the nurse's voice. A built copy ships in `hatuacare/static`, so Node is only needed to change the UI:
+
+```bash
+cd web
+npm install
+npm run dev        # http://localhost:5173, calls the API on :8090
+npm run build      # writes into hatuacare/static
+```
+
+Add more components with `npx shadcn@latest add <name>`. For 21st.dev components, use
+`npx shadcn@latest add "https://21st.dev/r/<author>/<component>?api_key=$API_KEY_21ST"`. 21st.dev needs a free API key.
+
 ### Send approved notes to the Google Sheet
 
 1. Open the HATUA MAPPINGS sheet → **Extensions → Apps Script**, and paste [`apps_script/Code.gs`](apps_script/Code.gs).
@@ -132,4 +149,4 @@ pytest -q
 
 ## Licence
 
-Apache-2.0. Built by Naomi Kwamboka Onyancha, Nairobi.
+Apache-2.0. UI components from shadcn/ui (MIT) and Kokonut UI (MIT, `web/src/components/kokonutui/ai-voice.tsx`). Built by Naomi Kwamboka Onyancha, Nairobi.

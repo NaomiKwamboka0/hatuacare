@@ -1,0 +1,254 @@
+import { useRef, useState } from "react"
+import { toast } from "sonner"
+import { AlertTriangle, Check, HeartPulse, Sparkles, X } from "lucide-react"
+
+import AI_Voice from "@/components/kokonutui/ai-voice"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Separator } from "@/components/ui/separator"
+import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
+import { useVoice } from "@/hooks/use-voice"
+import { api, type Row } from "@/lib/api"
+
+const GROUPS: { title: string; fields: [string, string][] }[] = [
+  { title: "Patient", fields: [["bed", "Bed / Kitanda"], ["patient_ref", "IP / hospital no."], ["event", "Event"]] },
+  {
+    title: "Vitals",
+    fields: [
+      ["bp_systolic", "BP systolic"], ["bp_diastolic", "BP diastolic"], ["pulse_bpm", "Pulse"],
+      ["temp_c", "Temp °C"], ["resp_rate", "Resp rate"], ["spo2_pct", "SpO2 %"],
+      ["pain_score", "Pain /10"], ["blood_sugar_mmol", "Sugar mmol/L"], ["urine_ml", "Urine ml"],
+    ],
+  },
+  {
+    title: "Maternity",
+    fields: [["fetal_heart_bpm", "Fetal heart"], ["cervix_cm", "Cervix cm"], ["contractions_per_10min", "Contractions /10 min"]],
+  },
+]
+
+export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
+  const voice = useVoice()
+  const [ward, setWard] = useState("")
+  const [lang, setLang] = useState("")
+  const [transcript, setTranscript] = useState("")
+  const [busy, setBusy] = useState<"" | "transcribe" | "check" | "save">("")
+  const [row, setRow] = useState<Row | null>(null)
+  const [voiceKey, setVoiceKey] = useState(0)
+  const take = useRef<Promise<Blob | null> | null>(null)
+
+  const check = async (text = transcript) => {
+    if (!text.trim()) return
+    setBusy("check")
+    try {
+      setRow(await api.extract(text, ward))
+    } catch {
+      toast.error("Could not read the note. Is the HatuaCare server running?")
+    } finally {
+      setBusy("")
+    }
+  }
+
+  const onListening = async (on: boolean) => {
+    if (!on) return
+    if (voiceReady) {
+      try {
+        await voice.start()
+      } catch {
+        toast.error("Microphone blocked. Allow it, or type the note.")
+        setVoiceKey((k) => k + 1)
+      }
+      return
+    }
+    const base = transcript
+    const ok = voice.browserSpeech(lang, (t) => setTranscript(`${base} ${t}`.trim()))
+    if (!ok) {
+      toast.error("This phone has no voice input. Please type the note.")
+      setVoiceKey((k) => k + 1)
+    }
+  }
+
+  const onStop = () => {
+    if (voiceReady) take.current = voice.stop()
+    else voice.stopBrowserSpeech()
+  }
+
+  const onSend = async () => {
+    if (!voiceReady) return check()
+    const audio = await take.current
+    take.current = null
+    if (!audio) return
+    setBusy("transcribe")
+    try {
+      const { text } = await api.transcribe(audio, lang)
+      const next = `${transcript} ${text}`.trim()
+      setTranscript(next)
+      await check(next)
+    } catch {
+      toast.error("OpenJarvis could not transcribe that. Try again or type it.")
+    } finally {
+      setBusy("")
+    }
+  }
+
+  const onDiscard = () => {
+    take.current = null
+    voice.stopBrowserSpeech()
+  }
+
+  const set = (k: string, v: string) => setRow((r) => (r ? { ...r, [k]: v } : r))
+
+  const approve = async () => {
+    if (!row) return
+    setBusy("save")
+    try {
+      const res = await api.approve({ ...row, ward: ward || row.ward })
+      toast.success(
+        res.sent ? "Saved and sent to the sheet" : res.queued ? `Saved. ${res.queued} note(s) waiting for network` : "Saved on this device",
+      )
+      setRow(null)
+      setTranscript("")
+    } catch {
+      toast.error("Not saved. Try again.")
+    } finally {
+      setBusy("")
+    }
+  }
+
+  const flags = row?.flags ? String(row.flags).split("; ") : []
+  const news = row?.news_score
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Speak the note</CardTitle>
+          <CardDescription>
+            Say the bed, then the vitals. Use the IP number, never the patient's name.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="ward">Ward / Wodi</Label>
+              <Input id="ward" placeholder="e.g. Maternity" value={ward} onChange={(e) => setWard(e.target.value)} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="lang">Language / Lugha</Label>
+              <NativeSelect id="lang" className="w-full" value={lang} onChange={(e) => setLang(e.target.value)}>
+                <NativeSelectOption value="">English + Kiswahili (auto)</NativeSelectOption>
+                <NativeSelectOption value="en">English</NativeSelectOption>
+                <NativeSelectOption value="sw">Kiswahili</NativeSelectOption>
+              </NativeSelect>
+            </div>
+          </div>
+
+          <div className="rounded-xl border bg-muted/40">
+            <AI_Voice
+              key={voiceKey}
+              demo={false}
+              level={voice.level}
+              onListeningChange={onListening}
+              onStop={onStop}
+              onSend={onSend}
+              onDiscard={onDiscard}
+            />
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="transcript">What we heard (fix anything wrong)</Label>
+            <Textarea
+              id="transcript"
+              className="min-h-28"
+              placeholder='e.g. "Bed 4, IP 20231, BP 150 over 100, pulse 112, temp 38.6, sats 93, given paracetamol 1 g"'
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+            />
+          </div>
+        </CardContent>
+        <CardFooter>
+          <Button onClick={() => check()} disabled={!transcript.trim() || !!busy}>
+            {busy === "check" || busy === "transcribe" ? <Spinner /> : <Sparkles />}
+            {busy === "transcribe" ? "Transcribing…" : "Check note"}
+          </Button>
+        </CardFooter>
+      </Card>
+
+      {row && (
+        <Card className="border-primary/40">
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle>Check before saving</CardTitle>
+                <CardDescription>Nothing is saved until you approve. Change any box that is wrong.</CardDescription>
+              </div>
+              {news !== "" && news !== null && news !== undefined && (
+                <Badge variant={flags.length ? "destructive" : "secondary"} className="shrink-0">
+                  <HeartPulse /> NEWS {String(news)}
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {flags.map((f) => (
+              <Alert key={f} variant="destructive">
+                <AlertTriangle />
+                <AlertTitle className="line-clamp-none">{f.split(":")[0]}</AlertTitle>
+                {f.includes(":") && <AlertDescription>{f.split(":").slice(1).join(":").trim()}</AlertDescription>}
+              </Alert>
+            ))}
+
+            {GROUPS.map((g) => (
+              <div key={g.title} className="space-y-3">
+                <h3 className="text-sm font-medium text-muted-foreground">{g.title}</h3>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {g.fields.map(([k, label]) => (
+                    <div key={k} className="grid gap-1.5">
+                      <Label htmlFor={`f_${k}`} className="text-xs text-muted-foreground">
+                        {label}
+                      </Label>
+                      <Input
+                        id={`f_${k}`}
+                        value={row[k] === null || row[k] === undefined ? "" : String(row[k])}
+                        placeholder="not heard"
+                        onChange={(e) => set(k, e.target.value)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            <Separator />
+            <div className="grid gap-2">
+              <Label htmlFor="meds">Medication given</Label>
+              <Input id="meds" value={String(row.medications ?? "")} onChange={(e) => set("medications", e.target.value)} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="notes">Kardex note</Label>
+              <Textarea
+                id="notes"
+                className="min-h-24"
+                value={String(row.notes || row.transcript || "")}
+                onChange={(e) => set("notes", e.target.value)}
+              />
+            </div>
+          </CardContent>
+          <CardFooter className="gap-2">
+            <Button onClick={approve} disabled={busy === "save"}>
+              {busy === "save" ? <Spinner /> : <Check />} Approve and save
+            </Button>
+            <Button variant="ghost" onClick={() => setRow(null)}>
+              <X /> Discard
+            </Button>
+          </CardFooter>
+        </Card>
+      )}
+    </div>
+  )
+}
