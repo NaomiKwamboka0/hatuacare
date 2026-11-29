@@ -32,6 +32,18 @@ burnout. 5 of 7 said they would rather speak and approve than write.
 | **Handover** | One SBAR card per bed from the latest approved note, flagged patients first. |
 | **Ward sheet** | The Google Sheet inside the app, with the same tabs at the bottom: Summary, Stock, Patients, Supplies, Items, Sources. Each tab has a "What is this?" note in plain words, search, filters, sortable columns and **Add row** (Supplies, Items). Tap a Summary number to see the rows behind it. Each row links back to where it came from: its row in Google Sheets, or the nurse's own words. |
 
+### HatuaCare Advisor
+
+An AI helper on the **Advisor** tab for nurses and in-charges. It always asks 1 to 3 follow-up questions first
+(with tap-to-answer options), then answers with a short "How I worked it out" list of steps, a confidence level, what
+to double-check, and the ward numbers it used (from the Google Sheet). Danger signs come first as **Do now**. A
+banner says plainly that it can make mistakes and doesn't replace the nurse, the doctor or the hospital protocol.
+
+It runs on **Groq's free tier** (no card) with `openai/gpt-oss-120b`, an open-weight reasoning model. Set
+`GROQ_API_KEY` in Netlify. Any OpenAI-compatible API works through `ADVISOR_BASE_URL` and `ADVISOR_MODEL`, including
+OpenJarvis on the ward laptop (`ADVISOR_BASE_URL=http://127.0.0.1:8000/v1`) for fully offline use. The prompt and
+rules are in `hatuacare/data/advisor.json`.
+
 ### Signing in
 
 Only staff listed in the sheet's **Users** tab (by email) can open HatuaCare.

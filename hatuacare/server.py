@@ -18,7 +18,7 @@ from pydantic import BaseModel
 import time
 from datetime import date as _d
 
-from . import alerts as alerts_mod, auth, jarvis, sheet_views, store
+from . import advisor, alerts as alerts_mod, auth, jarvis, sheet_views, store
 from .extract import extract
 from .reports import capacity, daily_bed_return, sbar_handover
 from .supplies import extract_supplies, load_catalogue, stock_status, to_rows, waste_summary
@@ -301,6 +301,31 @@ class DoneIn(BaseModel):
 def alert_done(alert_id: str, body: DoneIn):
     alerts_mod.mark_done(alert_id, body.by)
     return {"ok": True}
+
+
+@app.post("/api/advisor")
+def api_advisor(body: dict):
+    msgs = [m for m in (body.get("messages") or []) if m.get("role") in ("user", "assistant")][-12:]
+    if not msgs or msgs[-1]["role"] != "user":
+        raise HTTPException(400, "Ask a question first.")
+    ctx = ""
+    if body.get("use_ward", True):
+        cards = sheet_views.summary_cards(catalogue())
+        stock = sheet_views.stock_rows(catalogue())
+        found = alerts_mod.build(catalogue())
+        lines = [f"- {c['label']}: {c['value']}" for c in cards] + [f"- [{a['level']}] {a['title']}" for a in found[:8]]
+        lines += [f"- {s['Ward']}, {s['Item']}, {s['In stock']}, {s['Used per day']}, {s['Days left']}, {s['What to do']}" for s in stock[:30]]
+        ctx = "\n".join(lines)
+    try:
+        return advisor.ask(msgs, bool(body.get("answer_now")), ctx)
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@app.get("/api/advisor/info")
+def advisor_info():
+    c = advisor.config()
+    return {"ready": bool(c["key"]) or "127.0.0.1" in c["url"], "model": c["model"]}
 
 
 @app.get("/api/handover")

@@ -174,3 +174,20 @@ export const alertsApi = {
   done: (id: string) =>
     fetch(`/api/alerts/${id}/done`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }),
 }
+
+export interface AdvisorQuestions { type: "questions"; intro?: string; questions: { q: string; options?: string[] }[]; model?: string }
+export interface AdvisorAnswer {
+  type: "answer"; steps: string[]; answer: string; do_now?: string; check?: string
+  confidence?: "high" | "medium" | "low"; used?: string[]; model?: string
+}
+export type AdvisorReply = AdvisorQuestions | AdvisorAnswer
+export type ChatMsg = { role: "user" | "assistant"; content: string }
+
+export const advisorApi = {
+  info: () => fetch("/api/advisor/info").then((r) => json<{ ready: boolean; model: string }>(r)),
+  ask: (messages: ChatMsg[], opts: { answer_now?: boolean; use_ward?: boolean } = {}) =>
+    fetch("/api/advisor", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, ...opts }),
+    }).then((r) => json<AdvisorReply>(r)),
+}

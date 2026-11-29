@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
-import { Activity, ClipboardList, LogOut, Mic, RefreshCw, Sheet, Wifi, WifiOff } from "lucide-react"
+import { Activity, Bot, ClipboardList, LogOut, Mic, RefreshCw, Sheet, Wifi, WifiOff } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -11,6 +11,7 @@ import { RecordPanel } from "@/panels/record"
 import { HandoverPanel } from "@/panels/handover"
 import { SheetPanel } from "@/panels/sheet"
 import { SignIn } from "@/panels/sign-in"
+import { AdvisorPanel } from "@/panels/advisor"
 
 export default function App() {
   const [me, setMe] = useState<{ signed_in: boolean; name?: string; auth?: boolean } | null>(null)
@@ -110,7 +111,7 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
 
       <main className={`mx-auto px-4 py-6 ${tab === "sheet" ? "max-w-6xl" : "max-w-3xl"}`}>
         <Tabs value={tab} onValueChange={setTab} className="gap-6">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="record">
               <Mic /> Record
             </TabsTrigger>
@@ -118,7 +119,10 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
               <ClipboardList /> Handover
             </TabsTrigger>
             <TabsTrigger value="sheet">
-              <Sheet /> Ward sheet
+              <Sheet /> <span className="sm:hidden">Sheet</span><span className="hidden sm:inline">Ward sheet</span>
+            </TabsTrigger>
+            <TabsTrigger value="advisor">
+              <Bot /> Advisor
             </TabsTrigger>
           </TabsList>
           <TabsContent value="record">
@@ -126,6 +130,9 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
           </TabsContent>
           <TabsContent value="handover">
             <HandoverPanel key={syncKey} active={tab === "handover"} />
+          </TabsContent>
+          <TabsContent value="advisor">
+            {tab === "advisor" && <AdvisorPanel />}
           </TabsContent>
           <TabsContent value="sheet">
             {tab === "sheet" && <SheetPanel key={target.n} syncKey={syncKey} initialTab={target.tab} initialFilters={target.filters} />}

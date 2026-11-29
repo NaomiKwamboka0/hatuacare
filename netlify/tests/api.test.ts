@@ -17,6 +17,7 @@ const tabs: Record<string, { head: string[]; rows: unknown[][] }> = {
   Alerts: { head: ["Time", "Level", "Alert", "Who", "What to do", "Why"], rows: [] },
 }
 const sent: R[] = []
+const llmCalls: R[] = []
 const SECRET = "test-secret"
 
 const server = createServer(async (req, res) => {
@@ -37,6 +38,15 @@ const server = createServer(async (req, res) => {
   let raw = ""
   for await (const c of req) raw += c
   const b = JSON.parse(raw) as R
+  if (url.pathname === "/llm/chat/completions") {   // a fake model that follows the mode it is told
+    llmCalls.push(b)
+    const msgs = b.messages as { role: string; content: string }[]
+    const askMode = msgs.at(-1)!.content.includes('type \"questions\"') || msgs.at(-1)!.content.includes('"questions"')
+    const content = askMode
+      ? JSON.stringify({ type: "questions", intro: "Two quick questions", questions: [{ q: "Which ward?", options: ["Maternity", "Female Medical"] }] })
+      : JSON.stringify({ type: "answer", steps: ["Gloves are out in Female Medical", "Maternity has extra"], answer: "Move gloves from Maternity.", do_now: "", check: "Confirm with the in-charge", confidence: "medium", used: ["Stock tab"] })
+    return reply({ choices: [{ message: { content } }] })
+  }
   if (b.secret !== SECRET) return reply({ ok: false, error: "bad secret" })
   sent.push(b)
   if (b.action === "send_code") return reply({ ok: true })
@@ -69,6 +79,8 @@ before(async () => {
   process.env.HATUA_SHEET_SECRET = SECRET
   process.env.HATUA_SESSION_KEY = "k"
   process.env.HATUA_DEV_CODES = "1"
+  process.env.ADVISOR_BASE_URL = `http://127.0.0.1:${port}/llm`
+  process.env.GROQ_API_KEY = "test"
   api = (await import("../functions/api.mts")).default as typeof api
 })
 after(() => server.close())
@@ -100,6 +112,19 @@ test("speech lands as live rows in the sheet, and edits in the sheet show in the
   assert.match(String(gl["What to do"]), /^Out/)
   const pts = await call("/sheet/Patients")
   assert.match(String((pts.data.rows as R[])[0]._link), /#gid=100&range=A2$/)
+})
+
+test("the Advisor asks follow-up questions first, then answers step by step with ward data", async () => {
+  const q = "We are short of gloves, what should I do?"
+  const first = await call("/advisor", { messages: [{ role: "user", content: q }] })
+  assert.equal(first.data.type, "questions")
+  const second = await call("/advisor", { messages: [
+    { role: "user", content: q }, { role: "assistant", content: JSON.stringify(first.data) },
+    { role: "user", content: "Female Medical" }] })
+  assert.equal(second.data.type, "answer")
+  assert.ok((second.data.steps as string[]).length > 0)
+  const ctx = (llmCalls.at(-1)!.messages as { content: string }[])[1].content
+  assert.match(ctx, /Examination gloves/)
 })
 
 test("three wrong codes block and ask the admin", async () => {

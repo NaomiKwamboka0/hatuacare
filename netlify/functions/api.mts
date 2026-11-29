@@ -1,6 +1,7 @@
 // HatuaCare API on Netlify. One function answers /api/*; the Google Sheet is the database.
 import type { Config, Context } from "@netlify/functions"
 
+import * as advisor from "../lib/advisor"
 import * as alerts from "../lib/alerts"
 import * as auth from "../lib/auth"
 import { extract, nowLocal, toRow } from "../lib/extract"
@@ -139,6 +140,25 @@ export default async (req: Request, _ctx: Context) => {
     }
     const done = path.match(/^\/alerts\/([^/]+)\/done$/)
     if (done && method === "POST") { await alerts.markDone(done[1], me?.name || who); return json({ ok: true }) }
+
+    if (path === "/advisor" && method === "POST") {
+      const messages = ((body.messages as { role: "user" | "assistant"; content: string }[]) || [])
+        .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-12)
+      if (!messages.length || messages.at(-1)!.role !== "user") return json({ detail: "Ask a question first." }, 400)
+      let context = ""
+      if (body.use_ward !== false && linked()) {
+        try {
+          const d = await load(["notes", "ledger", "items"])
+          const now = nowLocal()
+          const sum = view("Summary", { ...d, now, sheetUrl: sheetUrl(), gids: {} }) as unknown as { cards: R[] }
+          const st = view("Stock", { ...d, now, sheetUrl: sheetUrl(), gids: {} }) as unknown as { rows: R[] }
+          const found = await alerts.build(d.notes, d.ledger, d.cat, now)
+          context = advisor.wardContext(sum.cards, found as unknown as R[], st.rows)
+        } catch { /* answer without ward data */ }
+      }
+      return json(await advisor.ask(messages, body.answer_now === true, context))
+    }
+    if (path === "/advisor/info") return json({ ready: Boolean(advisor.config().key), model: advisor.config().model })
 
     if (path === "/sheet") return json({ tabs: ORDER, sheet_url: sheetUrl(), connected: linked() })
     const tabM = path.match(/^\/sheet\/([A-Za-z]+)$/)
