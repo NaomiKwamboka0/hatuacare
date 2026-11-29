@@ -78,7 +78,7 @@ function doPost(e) {
       if (DATE_COLS[h]) sh.getRange(first, c + 1, out.length, 1).setNumberFormat(DATE_COLS[h]);
     });
     if (body.tab === 'Alerts') emailTeam_(body.rows, body.columns);
-    return json_({ ok: true, added: out.length });
+    return json_({ ok: true, added: out.length, first: first });   // first = sheet row number of the new row
   } finally {
     lock.releaseLock();
   }

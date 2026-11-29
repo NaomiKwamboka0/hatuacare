@@ -39,7 +39,7 @@ def to_sheet(table: str, r: dict) -> dict:
     if table == "Ward_Notes":
         bp = f"{r['bp_systolic']}/{r.get('bp_diastolic') or '?'}" if r.get("bp_systolic") not in (None, "") else ""
         other = " · ".join(f"{lab} {r[k]}{unit}" for k, lab, unit in OTHER if r.get(k) not in (None, ""))
-        return {"Time": r.get("recorded_at", ""), "Ward": _v(r.get("ward")), "Bed": _v(r.get("bed")),
+        return {"Time": str(r.get("recorded_at", "")).replace("T", " "), "Ward": _v(r.get("ward")), "Bed": _v(r.get("bed")),
                 "IP No.": _v(r.get("patient_ref")),
                 "What happened": PATIENT_EVENT.get(r.get("event") or "observation", r.get("event")),
                 "BP": bp, "Pulse": _v(r.get("pulse_bpm")), "Temp °C": _v(r.get("temp_c")),
@@ -47,7 +47,7 @@ def to_sheet(table: str, r: dict) -> dict:
                 "Medicine given": _v(r.get("medications")),
                 "Note": _v(r.get("notes")) or _v(r.get("transcript")), "Approved by": _v(r.get("approved_by_role"))}
     if table == "Stock_Ledger":
-        return {"Time": r.get("recorded_at", ""), "Ward": _v(r.get("ward")), "Item": _v(r.get("item")),
+        return {"Time": str(r.get("recorded_at", "")).replace("T", " "), "Ward": _v(r.get("ward")), "Item": _v(r.get("item")),
                 "What happened": SUPPLY_EVENT.get(r.get("event"), r.get("event")), "Qty": r.get("qty"),
                 "Expiry date": _v(r.get("batch_expiry")), "What was said": _v(r.get("transcript"))}
     if table == "Stock_Items":

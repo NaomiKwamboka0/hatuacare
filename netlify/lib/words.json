@@ -1,0 +1,206 @@
+{
+ "order": [
+  "Summary",
+  "Stock",
+  "Patients",
+  "Supplies",
+  "Items",
+  "Sources"
+ ],
+ "about": {
+  "Summary": {
+   "what": "The eight numbers the in-charge needs at the start of a shift. Nobody types here. Each number is counted from the other tabs, and you can tap it to see the rows behind it.",
+   "breakdown": [
+    {
+     "term": "Patients waiting to go home",
+     "means": "Marked 'Ready to go home' in Patients, with no 'Discharged' row after it for the same IP number."
+    },
+    {
+     "term": "Out of stock / to order",
+     "means": "Counted from the 'What to do' column in Stock."
+    },
+    {
+     "term": "Money on shelves we don't need",
+     "means": "Stock above 60 days of use, times the price in Items."
+    },
+    {
+     "term": "Money lost",
+     "means": "Everything marked Expired or Wasted in Supplies, times its price."
+    },
+    {
+     "term": "Waste and carbon",
+     "means": "Weight of what was used, expired or wasted (from Items), and the carbon from burning it."
+    }
+   ],
+   "can_add": false
+  },
+  "Stock": {
+   "what": "One line for each item in each ward. It shows how much is left, how fast the ward uses it, and what to do next.",
+   "breakdown": [
+    {
+     "term": "In stock",
+     "means": "The last count, plus what was received, minus what was used, expired or wasted since that count."
+    },
+    {
+     "term": "Used per day",
+     "means": "What nurses said they used in the last 14 days, divided by 14."
+    },
+    {
+     "term": "Days left",
+     "means": "In stock divided by used per day."
+    },
+    {
+     "term": "What to do",
+     "means": "Out: ask stores today. Order: fewer days left than twice the delivery time. Too much: more than 60 days left, so don't order. OK: nothing to do."
+    },
+    {
+     "term": "Move",
+     "means": "When one ward has too much and another has run out, move it before anyone buys more."
+    }
+   ],
+   "can_add": false
+  },
+  "Patients": {
+   "what": "Every patient note a nurse spoke and approved, one row per note. Find a patient by bed or IP number. Names are never saved.",
+   "breakdown": [
+    {
+     "term": "What happened",
+     "means": "Check, Admitted, Ready to go home, Discharged, Transferred or Died."
+    },
+    {
+     "term": "Other readings",
+     "means": "Anything without its own column: breathing rate, fetal heart, cervix, sugar, NEWS score."
+    },
+    {
+     "term": "Warning",
+     "means": "Set by HatuaCare when a reading is dangerous. It asks for a review. It isn't a diagnosis."
+    },
+    {
+     "term": "Note",
+     "means": "The nurse's own words, as she approved them."
+    }
+   ],
+   "can_add": false
+  },
+  "Supplies": {
+   "what": "Every supply a nurse mentioned: used, received, counted, expired or wasted. The last column keeps the words she said, so you can always see where a number came from.",
+   "breakdown": [
+    {
+     "term": "What happened",
+     "means": "Used, Received, Counted (a stock take), Expired or Wasted (broken, dropped, opened and not used)."
+    },
+    {
+     "term": "Expiry date",
+     "means": "Only for stock received. Used to warn about batches that will expire before the ward uses them."
+    },
+    {
+     "term": "What was said",
+     "means": "The sentence the nurse spoke or typed. If a number looks wrong, check here first."
+    }
+   ],
+   "can_add": true
+  },
+  "Items": {
+   "what": "The list of things the ward keeps. The in-charge fills it in once. Price and days to deliver drive the Stock tab. Other names is how HatuaCare knows that glavu means gloves.",
+   "breakdown": [
+    {
+     "term": "Price (KSh)",
+     "means": "What one unit costs. Use your KEMSA or supplier price. The prices here are examples."
+    },
+    {
+     "term": "Days to deliver",
+     "means": "From asking stores to having it on the ward."
+    },
+    {
+     "term": "Weight per unit (kg)",
+     "means": "Used for the waste and carbon numbers."
+    },
+    {
+     "term": "Waste type",
+     "means": "Infectious, sharps or pharmaceutical (burned), or general."
+    }
+   ],
+   "can_add": true
+  },
+  "Sources": {
+   "what": "Where every number and rule in HatuaCare comes from, with a link you can open.",
+   "breakdown": [],
+   "can_add": false
+  }
+ },
+ "sources": [
+  {
+   "Source": "Hatua Care nurse survey (Google Form)",
+   "Used for": "Why we built it: paperwork hours, Kardex pain, voice with approval, languages, who should pay",
+   "Notes": "7 nurses and midwives, mostly Machakos, Nov 2026. Small sample: a direction, not a national figure.",
+   "Link": "https://docs.google.com/forms/d/e/1FAIpQLSd_j-zLTYr8w69gEfFEcRL58zguhUh_x19EQKeudfkD19ZKyw/viewform"
+  },
+  {
+   "Source": "10Alytics Global Hackathon 2026: Health Track brief and dataset",
+   "Used for": "The challenge question and the 32-country case study",
+   "Notes": "Synthetic data. Not to be cited as real-world evidence.",
+   "Link": "https://drive.google.com/drive/folders/1yzjchjj5GMOLUcM-bXeISxjlqzgCXSly"
+  },
+  {
+   "Source": "10Alytics Global Hackathon 2026",
+   "Used for": "Dates, rules, prizes",
+   "Notes": "",
+   "Link": "https://www.10alytics.io/hackathon"
+  },
+  {
+   "Source": "Health System Recovery Dashboard (our analysis)",
+   "Used for": "Kenya: efficiency rank 28 of 32, 8.5% vacancies, ED 44% recovered",
+   "Notes": "Built from the synthetic case-study data.",
+   "Link": "https://claude.ai/artifact/SUjXsPtSvBAYPLrSYjWnfi"
+  },
+  {
+   "Source": "Royal College of Physicians: NEWS2",
+   "Used for": "The early warning score on each patient note",
+   "Notes": "Six readings: breathing rate, oxygen, temperature, systolic BP, pulse, alertness.",
+   "Link": "https://www.rcp.ac.uk/resources/national-early-warning-score-news-2/"
+  },
+  {
+   "Source": "Rizan et al. (2021), The carbon footprint of waste streams in a UK hospital",
+   "Used for": "1.074 kg CO2e per kg of waste burned",
+   "Notes": "UK study. Approximate for Kenyan incinerators.",
+   "Link": "https://rcem.ac.uk/wp-content/uploads/2023/03/Rizan-Hospital-Waste-2021.pdf"
+  },
+  {
+   "Source": "Kenya Data Protection Act, 2019",
+   "Used for": "No patient names; health data handled as sensitive",
+   "Notes": "",
+   "Link": "https://new.kenyalaw.org/akn/ke/act/2019/24"
+  },
+  {
+   "Source": "OpenJarvis",
+   "Used for": "Speech to text on the ward laptop",
+   "Notes": "Open source, runs locally.",
+   "Link": "https://github.com/open-jarvis/openjarvis"
+  },
+  {
+   "Source": "Items tab prices and weights",
+   "Used for": "Money and waste numbers",
+   "Notes": "Example values. Replace with your own KEMSA or supplier prices.",
+   "Link": ""
+  }
+ ],
+ "filters": {
+  "Stock": [
+   "Ward",
+   "What to do"
+  ],
+  "Patients": [
+   "Ward",
+   "What happened"
+  ],
+  "Supplies": [
+   "Ward",
+   "Item",
+   "What happened"
+  ],
+  "Items": [
+   "Waste type"
+  ],
+  "Sources": []
+ }
+}

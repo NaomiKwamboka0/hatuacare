@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
-import { Activity, ClipboardList, LogOut, Mic, Sheet, Wifi, WifiOff } from "lucide-react"
+import { Activity, ClipboardList, LogOut, Mic, RefreshCw, Sheet, Wifi, WifiOff } from "lucide-react"
+import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -17,7 +18,7 @@ export default function App() {
     fetch("/api/auth/me").then((r) => r.json()).then(setMe).catch(() => setMe({ signed_in: false }))
   }, [])
   if (!me) return null
-  if (!me.signed_in) return <><SignIn onSignedIn={(name) => setMe({ signed_in: true, name, auth: true })} /><Toaster position="top-center" richColors /></>
+  if (!me.signed_in) return <><SignIn onSignedIn={(name) => setMe({ signed_in: true, name, auth: true })} /><Toaster position="top-center" /></>
   return <Workspace me={me} onSignOut={async () => { await fetch("/api/auth/logout", { method: "POST" }); setMe({ signed_in: false }) }} />
 }
 
@@ -28,6 +29,25 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
   const [target, setTarget] = useState<{ tab: SheetTab; filters: Record<string, string>; n: number }>({ tab: "Summary", filters: {}, n: 0 })
   const { alerts, team, reload, setAlerts } = useAlerts()
   const urgent = alerts.filter((a) => a.level === "urgent").length
+  const [syncKey, setSyncKey] = useState(0)
+  const [syncing, setSyncing] = useState(false)
+  const [syncedAt, setSyncedAt] = useState("")
+
+  // Sync: read the Google Sheet again and redraw every screen with what's in it now
+  const sync = async () => {
+    setSyncing(true)
+    try {
+      const r = await api.sync()
+      setSyncKey((k) => k + 1)
+      await reload()
+      setSyncedAt(new Date().toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" }))
+      toast.success(r.patients !== undefined ? `In sync with Google Sheets: ${r.patients} patient rows, ${r.supplies} supply rows` : "In sync")
+    } catch (e) {
+      toast.error(`Couldn't reach the Google Sheet. ${e instanceof Error ? e.message.replace(/^{"detail":"|"}$/g, "") : ""}`)
+    } finally {
+      setSyncing(false)
+    }
+  }
 
   const done = async (id: string) => {
     setAlerts((list) => list.filter((a) => a.id !== id))
@@ -67,6 +87,11 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
               {status?.sheet_connected ? <Wifi /> : <WifiOff />}
               {status?.sheet_connected ? "Sheet live" : "Saving on device"}
             </Badge>
+            <button onClick={sync} disabled={syncing} title={syncedAt ? `Last synced ${syncedAt}` : "Sync with Google Sheets"}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-70">
+              <RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">{syncing ? "Syncing…" : "Sync"}</span>
+            </button>
             {me.auth && (
               <button onClick={onSignOut} title="Sign out"
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm hover:bg-muted">
@@ -97,18 +122,18 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
             </TabsTrigger>
           </TabsList>
           <TabsContent value="record">
-            <RecordPanel voiceReady={voiceReady} />
+            <RecordPanel voiceReady={voiceReady} sheetUrl={status?.sheet_url} connected={!!status?.sheet_connected} />
           </TabsContent>
           <TabsContent value="handover">
-            <HandoverPanel active={tab === "handover"} />
+            <HandoverPanel key={syncKey} active={tab === "handover"} />
           </TabsContent>
           <TabsContent value="sheet">
-            {tab === "sheet" && <SheetPanel key={target.n} initialTab={target.tab} initialFilters={target.filters} />}
+            {tab === "sheet" && <SheetPanel key={target.n} syncKey={syncKey} initialTab={target.tab} initialFilters={target.filters} />}
           </TabsContent>
         </Tabs>
 
       </main>
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" />
     </div>
   )
 }

@@ -183,6 +183,10 @@ def api_extract(body: ExtractIn):
     is_note = any(row.get(k) not in (None, "") for k in VITALS) or row["event"] != "observation"
     row["is_patient_note"] = is_note or not supplies
     row["supplies"] = supplies
+    # for the floating live sheet on the Record screen
+    from .sheet_schema import to_sheet
+    row["next_rows"] = {"Patients": len(store.read("Ward_Notes")) + 2, "Supplies": len(store.read("Stock_Ledger")) + 2}
+    row["sheet_preview"] = {"Patients": to_sheet("Ward_Notes", row), "Supplies": [to_sheet("Stock_Ledger", x) for x in supplies]}
     return row
 
 
@@ -197,6 +201,8 @@ def api_approve(body: ApproveIn):
     if not row.get("transcript"):
         raise HTTPException(400, "Nothing to save")
     supplies = [dict(s) for s in (row.pop("supplies", None) or []) if s.get("qty") not in (None, "", 0, "0")]
+    row.pop("next_rows", None)
+    row.pop("sheet_preview", None)
     is_note = row.pop("is_patient_note", True)
     result = {"saved_on_device": True, "sent": 0, "queued": 0}
     facility = os.environ.get("HATUA_FACILITY", "")

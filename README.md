@@ -28,7 +28,7 @@ burnout. 5 of 7 said they would rather speak and approve than write.
 
 | Screen | What happens |
 |---|---|
-| **Record** | Tap, speak, stop. OpenJarvis turns speech into text. HatuaCare pulls out bed, IP number, BP, pulse, temperature, breathing rate, SpO2, pain, blood sugar, urine, fetal heart, cervix, contractions and medication given. It works out a NEWS early-warning score and flags danger signs (severe BP, abnormal fetal heart, low SpO2, numbers that look misheard). The nurse edits and approves. |
+| **Record** | While you speak, a small **floating Google Sheet** fills in the row live, showing the tab and the row number it will land in. Tap, speak, stop. OpenJarvis turns speech into text. HatuaCare pulls out bed, IP number, BP, pulse, temperature, breathing rate, SpO2, pain, blood sugar, urine, fetal heart, cervix, contractions and medication given. It works out a NEWS early-warning score and flags danger signs (severe BP, abnormal fetal heart, low SpO2, numbers that look misheard). The nurse edits and approves. |
 | **Handover** | One SBAR card per bed from the latest approved note, flagged patients first. |
 | **Ward sheet** | The Google Sheet inside the app, with the same tabs at the bottom: Summary, Stock, Patients, Supplies, Items, Sources. Each tab has a "What is this?" note in plain words, search, filters, sortable columns and **Add row** (Supplies, Items). Tap a Summary number to see the rows behind it. Each row links back to where it came from: its row in Google Sheets, or the nurse's own words. |
 
@@ -89,6 +89,23 @@ Nobody types into Patients or Supplies. One rule runs the stock: keep a buffer a
 anything over 60 days of stock is too much. Make your own copy with
 `python scripts/build_sheet_template.py HatuaCare_Ward_Sheet.xlsx`, upload it to Google Drive and open it as a
 Google Sheet. It comes with made-up example rows so you can see it working.
+
+## Put it live on Netlify
+
+Netlify runs the app and its API (`netlify/functions/api.mts`, TypeScript). The Google Sheet is the database, so
+everything is live both ways: a row saved in the app is in the sheet at once, and a change typed in the sheet shows
+in the app on the next refresh (every 30 seconds on the Ward sheet screen, or straight away with **Sync**).
+
+1. Netlify → Add new site → Import from GitHub → `NaomiKwamboka0/hatuacare`. Leave the build boxes empty:
+   `netlify.toml` sets them (build `npm run build`, publish `hatuacare/static`, functions `netlify/functions`).
+2. Environment variables → Import from a .env file → paste [`.env.example`](.env.example) and fill the blanks.
+3. Deploy. Then open the site, sign in with a number from the Users tab, and press **Sync**.
+
+Small sign-in state (codes, tries, alerts marked done) is kept in Netlify Blobs, which is free and built in.
+OpenJarvis can't run on Netlify, so the live site uses the phone's own voice typing unless `OPENJARVIS_URL` points
+at a laptop running `jarvis serve` that the internet can reach.
+
+Test the API without Netlify: `npm install && npm run test:api` (runs it against a fake Apps Script).
 
 ## Run it
 

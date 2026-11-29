@@ -1,8 +1,9 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { AlertTriangle, Check, HeartPulse, Package, Sparkles, X } from "lucide-react"
 
 import AI_Voice from "@/components/kokonutui/ai-voice"
+import { FloatingSheet, type LivePreview } from "@/components/floating-sheet"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -32,7 +33,7 @@ const GROUPS: { title: string; fields: [string, string][] }[] = [
   },
 ]
 
-export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
+export function RecordPanel({ voiceReady, sheetUrl, connected = true }: { voiceReady: boolean; sheetUrl?: string; connected?: boolean }) {
   const voice = useVoice()
   const [ward, setWard] = useState("")
   const [lang, setLang] = useState("")
@@ -41,12 +42,47 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
   const [row, setRow] = useState<Row | null>(null)
   const [voiceKey, setVoiceKey] = useState(0)
   const take = useRef<Promise<Blob | null> | null>(null)
+  // the floating live sheet
+  const [live, setLive] = useState<LivePreview | null>(null)
+  const [liveRows, setLiveRows] = useState<{ Patients?: number; Supplies?: number }>({})
+  const [liveState, setLiveState] = useState<"listening" | "writing" | "review" | "saved">("listening")
+  const [listening, setListening] = useState(false)
+  const [liveIsNote, setLiveIsNote] = useState(true)
+  const inflight = useRef(false)
+
+  const showLive = (r: Row) => {
+    const p = r.sheet_preview as unknown as LivePreview | undefined
+    if (p) setLive(p)
+    const n = r.next_rows as unknown as { Patients?: number; Supplies?: number } | undefined
+    if (n) setLiveRows(n)
+    setLiveIsNote(r.is_patient_note !== false)
+  }
+
+  // as the words come in, fill the row in the floating sheet (about once a second)
+  useEffect(() => {
+    if (!transcript.trim() || row || liveState === "saved") return
+    const t = window.setTimeout(async () => {
+      if (inflight.current) return
+      inflight.current = true
+      try {
+        showLive(await api.extract(transcript, ward))
+        setLiveState(listening ? "listening" : "writing")
+      } catch { /* keep the last preview */ } finally {
+        inflight.current = false
+      }
+    }, 800)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transcript, ward, listening])
 
   const check = async (text = transcript) => {
     if (!text.trim()) return
     setBusy("check")
     try {
-      setRow(await api.extract(text, ward))
+      const r = await api.extract(text, ward)
+      setRow(r)
+      showLive(r)
+      setLiveState("review")
     } catch {
       toast.error("Could not read the note. Is the HatuaCare server running?")
     } finally {
@@ -55,6 +91,8 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
   }
 
   const onListening = async (on: boolean) => {
+    setListening(on)
+    if (on) setLiveState("listening")
     if (!on) return
     if (voiceReady) {
       try {
@@ -74,6 +112,7 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
   }
 
   const onStop = () => {
+    setListening(false)
     if (voiceReady) take.current = voice.stop()
     else voice.stopBrowserSpeech()
   }
@@ -108,11 +147,16 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
     setBusy("save")
     try {
       const res = await api.approve({ ...row, ward: ward || row.ward })
+      const at = (res as { rows?: { Patients?: number; Supplies?: number } }).rows
+      if (at && (at.Patients || at.Supplies)) setLiveRows(at)
+      setLiveState("saved")
       toast.success(
-        res.sent ? `Saved to the Google Sheet (${res.sent} row${res.sent > 1 ? "s" : ""})` : res.queued ? `Saved. ${res.queued} row(s) waiting for network` : "Saved on this device",
+        at?.Patients ? `Saved in Google Sheets, Patients row ${at.Patients}` : at?.Supplies ? `Saved in Google Sheets, Supplies row ${at.Supplies}`
+          : res.sent ? `Saved to the Google Sheet (${res.sent} row${res.sent > 1 ? "s" : ""})` : res.queued ? `Saved. ${res.queued} row(s) waiting for network` : "Saved on this device",
       )
       setRow(null)
       setTranscript("")
+      window.setTimeout(() => { setLive(null); setLiveState("listening") }, 8000)
     } catch {
       toast.error("Not saved. Try again.")
     } finally {
@@ -278,12 +322,13 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
             <Button onClick={approve} disabled={busy === "save"}>
               {busy === "save" ? <Spinner /> : <Check />} Approve and save
             </Button>
-            <Button variant="ghost" onClick={() => setRow(null)}>
+            <Button variant="ghost" onClick={() => { setRow(null); setLive(null) }}>
               <X /> Discard
             </Button>
           </CardFooter>
         </Card>
       )}
+      <FloatingSheet preview={live} rows={liveRows} state={liveState} sheetUrl={sheetUrl} showPatient={liveIsNote} connected={connected} />
     </div>
   )
 }

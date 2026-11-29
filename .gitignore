@@ -9,3 +9,5 @@ queue.jsonl
 *.responses.csv
 web/node_modules/
 web/dist/
+node_modules/
+.netlify/

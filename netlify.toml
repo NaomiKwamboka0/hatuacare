@@ -1,0 +1,14 @@
+# Netlify reads this, so the build settings boxes can stay empty.
+[build]
+  command = "npm run build"
+  publish = "hatuacare/static"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# the React app handles its own screens
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

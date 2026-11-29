@@ -58,7 +58,8 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ row }),
-    }).then((r) => json<{ saved_on_device: boolean; sent?: number; queued?: number }>(r)),
+    }).then((r) => json<{ saved_on_device: boolean; sent?: number; queued?: number; rows?: { Patients?: number; Supplies?: number } }>(r)),
+  sync: () => fetch("/api/sync", { method: "POST" }).then((r) => json<{ ok?: boolean; at?: string; patients?: number; supplies?: number }>(r)),
   handover: () => fetch("/api/handover").then((r) => json<SbarCard[]>(r)),
   dbr: (day: string, beds: number) =>
     fetch(`/api/dbr?${new URLSearchParams({ day, beds_total: String(beds || 0) })}`).then((r) =>

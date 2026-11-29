@@ -47,8 +47,8 @@ function CellView({ col, value }: { col: string; value: Cell }) {
 
 const isNum = (v: Cell) => typeof v === "number" || (v !== "" && v != null && !isNaN(Number(v)))
 
-export function SheetPanel({ initialTab = "Summary", initialFilters = {} }: {
-  initialTab?: SheetTab; initialFilters?: Record<string, string>
+export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKey = 0 }: {
+  initialTab?: SheetTab; initialFilters?: Record<string, string>; syncKey?: number
 }) {
   const [tab, setTab] = useState<SheetTab>(initialTab)
   const [data, setData] = useState<SheetView | null>(null)
@@ -64,7 +64,14 @@ export function SheetPanel({ initialTab = "Summary", initialFilters = {} }: {
     sheet.view(t).then(setData).catch(() => toast.error("Could not load this tab."))
   }, [])
 
-  useEffect(() => { load(tab) }, [tab, load])
+  useEffect(() => { load(tab) }, [tab, load, syncKey])
+  // live: changes made straight in Google Sheets show up here within 30 seconds
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (document.visibilityState === "visible") sheet.view(tab).then(setData).catch(() => undefined)
+    }, 30_000)
+    return () => window.clearInterval(t)
+  }, [tab])
   useEffect(() => {
     sheet.view("Items").then((v) => setItems(v.rows.map((r) => String(r.Item)))).catch(() => undefined)
   }, [])

@@ -1,0 +1,181 @@
+// HatuaCare API on Netlify. One function answers /api/*; the Google Sheet is the database.
+import type { Config, Context } from "@netlify/functions"
+
+import * as alerts from "../lib/alerts"
+import * as auth from "../lib/auth"
+import { extract, nowLocal, toRow } from "../lib/extract"
+import { handover } from "../lib/reports"
+import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "../lib/schema"
+import { append, linked, readTab, sheetUrl, tabIds } from "../lib/sheet"
+import { extractSupplies, loadCatalogue, type Item } from "../lib/supplies"
+import { ORDER, view } from "../lib/views"
+
+export const config: Config = { path: "/api/*" }
+
+type R = Record<string, unknown>
+const COOKIE = "hc_session"
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...headers } })
+const VITALS = ["bed", "patient_ref", "temp_c", "bp_systolic", "pulse_bpm", "resp_rate", "spo2_pct", "fetal_heart_bpm",
+  "cervix_cm", "pain_score", "blood_sugar_mmol", "urine_ml"]
+
+function cookie(req: Request, name: string) {
+  const m = (req.headers.get("cookie") || "").match(new RegExp(`(?:^|; )${name}=([^;]*)`))
+  return m ? m[1] : undefined
+}
+
+async function load(parts: ("notes" | "ledger" | "items")[]) {
+  const [notes, ledger, items] = await Promise.all([
+    parts.includes("notes") ? readTab("Patients").then((r) => r.map(patientFromSheet)) : Promise.resolve([] as R[]),
+    parts.includes("ledger") ? readTab("Supplies").then((r) => r.map(supplyFromSheet)) : Promise.resolve([] as R[]),
+    parts.includes("items") ? readTab("Items").then((r) => r.filter((x) => x.Item && x.Unit).map(itemFromSheet)).catch(() => [] as R[]) : Promise.resolve([] as R[]),
+  ])
+  const cat: Item[] = loadCatalogue(items.length ? items : null)
+  return { notes, ledger, cat }
+}
+
+export default async (req: Request, _ctx: Context) => {
+  const url = new URL(req.url)
+  const path = url.pathname.replace(/^\/api/, "") || "/"
+  const method = req.method
+  const body = method === "POST" ? ((await req.json().catch(() => ({}))) as R) : {}
+  const authOn = process.env.HATUA_AUTH !== "off"
+
+  try {
+    // ---------------------------------------------------------- open routes
+    if (path === "/status") {
+      const jarvis = process.env.OPENJARVIS_URL
+      let speech: R = { available: false }
+      if (jarvis) {
+        try { speech = (await (await fetch(`${jarvis}/v1/speech/health`)).json()) as R } catch { /* offline */ }
+      }
+      return json({ openjarvis_url: jarvis || "", speech, sheet_connected: linked(), sheet_url: sheetUrl(),
+        facility: process.env.HATUA_FACILITY || "" })
+    }
+    if (path === "/auth/request" && method === "POST") return json(await auth.requestCode(String(body.phone || "")))
+    if (path === "/auth/verify" && method === "POST") {
+      const r = (await auth.verify(String(body.phone || ""), String(body.code || ""))) as R
+      if (r.ok) {
+        const s = encodeURIComponent(String(r.session)); delete r.session
+        return json(r, 200, { "Set-Cookie": `${COOKIE}=${s}; Path=/; Max-Age=${auth.SESSION_TTL}; HttpOnly; SameSite=Lax; Secure` })
+      }
+      return json(r)
+    }
+    if (path === "/auth/me") {
+      if (!authOn) return json({ signed_in: true, name: "Demo", role: "", auth: false })
+      const s = auth.readSession(cookie(req, COOKIE))
+      return json({ signed_in: Boolean(s), ...(s || {}), auth: true })
+    }
+    if (path === "/auth/logout") return json({ ok: true }, 200, { "Set-Cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure` })
+    if (path === "/auth/state") return json({ status: await auth.status(url.searchParams.get("phone") || "") })
+    if (path === "/auth/decide") {
+      const phone = await auth.demoDecide(url.searchParams.get("token") || "", url.searchParams.get("choice") || "")
+      return new Response(`<meta name=viewport content="width=device-width"><div style="font-family:Arial;max-width:420px;margin:60px auto">
+        <b style="color:#3730A3">HatuaCare</b><h2>${phone ? "Done" : "This link has already been used"}</h2></div>`, { headers: { "Content-Type": "text/html" } })
+    }
+
+    // ---------------------------------------------------------- signed-in routes
+    const me = auth.readSession(cookie(req, COOKIE))
+    if (authOn && !me) return json({ detail: "Please sign in" }, 401)
+    const who = me?.role || "Nurse"
+
+    if (path === "/transcribe") {
+      const jarvis = process.env.OPENJARVIS_URL
+      if (!jarvis) return json({ detail: "OpenJarvis isn't connected; using the phone's own voice typing." }, 502)
+      const r = await fetch(`${jarvis}/v1/speech/transcribe`, { method: "POST", body: await req.formData() })
+      return json(await r.json(), r.status)
+    }
+
+    if (path === "/extract" && method === "POST") {
+      const { cat, notes, ledger } = await load(["items", "notes", "ledger"])
+      const now = nowLocal()
+      const row: R = toRow(extract(String(body.transcript || ""), String(body.ward || ""), now))
+      row.facility = process.env.HATUA_FACILITY || ""
+      const supplies = extractSupplies(String(body.transcript || ""), cat, String(body.ward || ""), now)
+      const isNote = VITALS.some((k) => row[k] !== null && row[k] !== "") || row.event !== "observation"
+      row.is_patient_note = isNote || !supplies.length
+      row.supplies = supplies
+      // where it will land in the sheet, so the floating sheet can show the row number
+      row.next_rows = { Patients: notes.length + 2, Supplies: ledger.length + 2 }
+      row.sheet_preview = { Patients: patientToSheet(row), Supplies: supplies.map((x) => supplyToSheet({ ...x })) }
+      return json(row)
+    }
+
+    if (path === "/approve" && method === "POST") {
+      const row = { ...(body.row as R) }
+      if (!row.transcript) return json({ detail: "Nothing to save" }, 400)
+      const supplies = ((row.supplies as R[]) || []).filter((s) => !["", "0", 0, null, undefined].includes(s.qty as never))
+      const isNote = row.is_patient_note !== false
+      delete row.supplies; delete row.is_patient_note; delete row.next_rows; delete row.sheet_preview
+      const out: R = { saved_on_device: false, sent: 0, queued: 0, rows: {} }
+      if (isNote) {
+        row.approved_by_role = who
+        const r = await append("Patients", PATIENT_COLS, [patientToSheet(row)])
+        out.sent = Number(out.sent) + 1; (out.rows as R).Patients = r.first
+      }
+      if (supplies.length) {
+        for (const s of supplies) { s.qty = Number(s.qty); s.ward = s.ward || row.ward || "" }
+        const r = await append("Supplies", SUPPLY_COLS, supplies.map(supplyToSheet))
+        out.sent = Number(out.sent) + supplies.length; (out.rows as R).Supplies = r.first
+      }
+      out.stock_rows = supplies.length
+      return json(out)
+    }
+
+    if (path === "/sync") {
+      const { notes, ledger, cat } = await load(["notes", "ledger", "items"])
+      return json({ ok: true, at: nowLocal(), patients: notes.length, supplies: ledger.length, items: cat.length })
+    }
+
+    if (path === "/notes") return json((await load(["notes"])).notes.slice(-200))
+    if (path === "/handover") return json(handover((await load(["notes"])).notes))
+
+    if (path === "/alerts") {
+      const { notes, ledger, cat } = await load(["notes", "ledger", "items"])
+      const found = await alerts.build(notes, ledger, cat)
+      const team = await alerts.notifyTeam(found)
+      const counts = Object.fromEntries(["urgent", "action", "info"].map((l) => [l, found.filter((a) => a.level === l).length]))
+      return json({ alerts: found, team, counts })
+    }
+    const done = path.match(/^\/alerts\/([^/]+)\/done$/)
+    if (done && method === "POST") { await alerts.markDone(done[1], me?.name || who); return json({ ok: true }) }
+
+    if (path === "/sheet") return json({ tabs: ORDER, sheet_url: sheetUrl(), connected: linked() })
+    const tabM = path.match(/^\/sheet\/([A-Za-z]+)$/)
+    if (tabM) {
+      const tab = tabM[1]
+      if (!ORDER.includes(tab)) return json({ detail: "No such tab" }, 404)
+      if (method === "POST") return json(await addRow(tab, body, who))
+      const [d, gids] = await Promise.all([load(["notes", "ledger", "items"]), tabIds()])
+      return json(view(tab, { ...d, now: nowLocal(), sheetUrl: sheetUrl(), gids }))
+    }
+
+    return json({ detail: "Not found" }, 404)
+  } catch (e) {
+    return json({ detail: e instanceof Error ? e.message : String(e) }, 502)
+  }
+}
+
+async function addRow(tab: string, b: R, who: string) {
+  if (tab === "Supplies") {
+    const { cat } = await load(["items"])
+    const it = cat.find((c) => c.item.toLowerCase() === String(b.Item || "").trim().toLowerCase())
+    if (!it) throw new Error(`'${b.Item}' is not in Items. Add it there first.`)
+    const ev: Record<string, string> = { used: "use", received: "receive", counted: "count", expired: "expire", wasted: "waste" }
+    const e = ev[String(b["What happened"] || "").toLowerCase()]
+    if (!e) throw new Error("What happened must be Used, Received, Counted, Expired or Wasted.")
+    const qty = Number(b.Qty)
+    if (isNaN(qty)) throw new Error("Qty must be a number.")
+    const r = await append("Supplies", SUPPLY_COLS, [supplyToSheet({ recorded_at: nowLocal(), ward: b.Ward || "", item: it.item,
+      event: e, qty, batch_expiry: b["Expiry date"] || "", transcript: `Typed in the app by ${who}` })])
+    return { sent: 1, row: r.first }
+  }
+  if (tab === "Items") {
+    if (!String(b.Item || "").trim()) throw new Error("Give the item a name.")
+    const r = await append("Items", ITEM_COLS, [{ Item: b.Item, Unit: b.Unit || "piece", "Price (KSh)": Number(b["Price (KSh)"] || 0),
+      "Days to deliver": Number(b["Days to deliver"] || 7), "Weight per unit (kg)": Number(b["Weight per unit (kg)"] || 0),
+      "Waste type": b["Waste type"] || "general", "Other names": b["Other names"] || "" }])
+    return { sent: 1, row: r.first }
+  }
+  throw new Error("Rows can only be added to Supplies and Items.")
+}
