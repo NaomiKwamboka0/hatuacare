@@ -5,12 +5,13 @@
  * 1. In the sheet: Extensions → Apps Script. Paste this file. Save.
  * 2. Project Settings: time zone (GMT+03:00) Nairobi. Script properties: add HATUA_SECRET = any long random text.
  * 3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the /exec link.
+ * 3b. Optional: add TEAM_EMAILS = in-charge@…, matron@… (comma separated). Urgent alerts are emailed to them.
  * 4. Give the link and the secret to whoever runs HatuaCare (HATUA_SHEET_WEBHOOK, HATUA_SHEET_SECRET).
  *
  * HatuaCare adds rows to "Patients", "Supplies" and (when the in-charge adds an item in the app) "Items". Columns are matched by name,
  * so you can move them around. Don't rename them.
  */
-const WRITABLE = ['Patients', 'Supplies', 'Items'];
+const WRITABLE = ['Patients', 'Supplies', 'Items', 'Alerts'];
 const READABLE = ['Patients', 'Supplies', 'Items'];
 const DATE_COLS = { 'Time': 'yyyy-mm-dd hh:mm', 'Expiry date': 'yyyy-mm-dd' };
 
@@ -67,10 +68,26 @@ function doPost(e) {
     head.forEach((h, c) => {
       if (DATE_COLS[h]) sh.getRange(first, c + 1, out.length, 1).setNumberFormat(DATE_COLS[h]);
     });
+    if (body.tab === 'Alerts') emailTeam_(body.rows, body.columns);
     return json_({ ok: true, added: out.length });
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Urgent alerts also go to the team by email (TEAM_EMAILS script property). */
+function emailTeam_(rows, cols) {
+  const to = PropertiesService.getScriptProperties().getProperty('TEAM_EMAILS');
+  if (!to) return;
+  const col = n => cols.indexOf(n);
+  rows.forEach(r => {
+    MailApp.sendEmail({
+      to: to,
+      subject: 'HatuaCare: ' + r[col('Alert')],
+      body: r[col('Alert')] + '\n\nWho: ' + r[col('Who')] + '\nWhat to do: ' + r[col('What to do')] +
+            '\nWhy: ' + r[col('Why')] + '\n\nOpen the ward sheet: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl(),
+    });
+  });
 }
 
 function json_(o) {

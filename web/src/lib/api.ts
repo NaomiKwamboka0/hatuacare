@@ -151,3 +151,21 @@ export const sheet = {
       body: JSON.stringify(row),
     }).then((r) => json<{ sent?: number; queued?: number }>(r)),
 }
+
+export interface Alert {
+  id: string
+  level: "urgent" | "action" | "info"
+  kind: string
+  title: string
+  who: string
+  do: string[]
+  why: string
+  goto: { tab: SheetTab; filters: Record<string, string> }
+}
+
+export const alertsApi = {
+  list: () => fetch("/api/alerts").then((r) =>
+    json<{ alerts: Alert[]; counts: Record<string, number>; team: { notified: number; pending?: number } }>(r)),
+  done: (id: string) =>
+    fetch(`/api/alerts/${id}/done`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }),
+}

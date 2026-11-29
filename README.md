@@ -32,6 +32,24 @@ burnout. 5 of 7 said they would rather speak and approve than write.
 | **Handover** | One SBAR card per bed from the latest approved note, flagged patients first. |
 | **Ward sheet** | The Google Sheet inside the app, with the same tabs at the bottom: Summary, Stock, Patients, Supplies, Items, Sources. Each tab has a "What is this?" note in plain words, search, filters, sortable columns and **Add row** (Supplies, Items). Tap a Summary number to see the rows behind it. Each row links back to where it came from: its row in Google Sheets, or the nurse's own words. |
 
+### Alerts: who should do what, now
+
+A bell in the header and a red bar under it show what needs doing. Tap it for the list. Each alert says what to
+do in steps, who should do it, and why, with **Done** and **See the rows** buttons.
+
+| Alert | When | Who |
+|---|---|---|
+| Free bed X: ready to go home N h ago | A patient marked *Ready to go home* 4+ hours ago with no *Discharged* row (urgent after 12 h) | Ward in-charge, billing / records |
+| Review bed X now | A note in the last 6 hours has a warning (NEWS 5+, severe BP, fetal heart outside 110–160, low SpO2) | Nurse on the bed, doctor on call |
+| Item is out | Stock count reached zero (with a ward to borrow from, if there is one) | Ward in-charge, pharmacy |
+| Order N | Fewer days left than twice the delivery time | Ward in-charge |
+| May expire before use | A batch expires sooner than the ward can use it | Ward in-charge, pharmacy |
+| Too much on the shelf | More than 60 days of stock worth KSh 1,000+ | Ward in-charge, pharmacy |
+
+Urgent alerts also go to the team: HatuaCare adds them to an **Alerts** tab in the Google Sheet and the Apps Script
+emails everyone in the `TEAM_EMAILS` script property. On a phone, tap *Pop up urgent alerts on this phone* to get
+a notification when the app is open.
+
 Supplies are spoken too: *"tumetumia glavu 8, sindano 3 na dripu set 2"*, *"oxytocin 3 zimeexpire"*,
 *"received 100 paracetamol, expires March 2027"*. HatuaCare understands use, receive, count, expire and waste in
 English and Kiswahili, and the nurse approves the lines before they are saved.

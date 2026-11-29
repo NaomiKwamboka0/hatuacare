@@ -18,7 +18,7 @@ from pydantic import BaseModel
 import time
 from datetime import date as _d
 
-from . import jarvis, sheet_views, store
+from . import alerts as alerts_mod, jarvis, sheet_views, store
 from .extract import extract
 from .reports import capacity, daily_bed_return, sbar_handover
 from .supplies import extract_supplies, load_catalogue, stock_status, to_rows, waste_summary
@@ -203,6 +203,24 @@ def sheet_add(tab: str, body: dict):
         raise HTTPException(400, str(exc)) from exc
     _CAT["items"] = None  # a new item shows at once
     return {"saved_on_device": True, **res}
+
+
+@app.get("/api/alerts")
+def get_alerts():
+    found = alerts_mod.build(catalogue())
+    told = alerts_mod.notify_team(found)
+    return {"alerts": found, "team": told,
+            "counts": {lvl: sum(1 for a in found if a["level"] == lvl) for lvl in ("urgent", "action", "info")}}
+
+
+class DoneIn(BaseModel):
+    by: str = "Nurse"
+
+
+@app.post("/api/alerts/{alert_id}/done")
+def alert_done(alert_id: str, body: DoneIn):
+    alerts_mod.mark_done(alert_id, body.by)
+    return {"ok": True}
 
 
 @app.get("/api/handover")

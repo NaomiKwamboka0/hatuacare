@@ -47,11 +47,13 @@ function CellView({ col, value }: { col: string; value: Cell }) {
 
 const isNum = (v: Cell) => typeof v === "number" || (v !== "" && v != null && !isNaN(Number(v)))
 
-export function SheetPanel({ initialTab = "Summary" }: { initialTab?: SheetTab }) {
+export function SheetPanel({ initialTab = "Summary", initialFilters = {} }: {
+  initialTab?: SheetTab; initialFilters?: Record<string, string>
+}) {
   const [tab, setTab] = useState<SheetTab>(initialTab)
   const [data, setData] = useState<SheetView | null>(null)
   const [q, setQ] = useState("")
-  const [filters, setFilters] = useState<Record<string, string>>({})
+  const [filters, setFilters] = useState<Record<string, string>>(initialFilters)
   const [sort, setSort] = useState<{ col: string; dir: 1 | -1 } | null>(null)
   const [showAbout, setShowAbout] = useState(false)
   const [adding, setAdding] = useState(false)

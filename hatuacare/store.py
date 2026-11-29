@@ -176,3 +176,16 @@ def approve(row: dict) -> dict:
 
 def read_local() -> list[dict]:
     return read("Ward_Notes")
+
+
+def post_raw(tab: str, columns: list[str], rows: list[dict]) -> bool:
+    """Append rows to a sheet tab as they are (used for the Alerts tab)."""
+    if not _webhook():
+        return False
+    body = {"secret": _secret(), "tab": tab, "columns": columns,
+            "rows": [[r.get(c, "") for c in columns] for r in rows]}
+    try:
+        r = httpx.post(_webhook(), json=body, timeout=30, follow_redirects=True)
+        return r.status_code == 200 and r.json().get("ok") is True
+    except Exception:
+        return False
