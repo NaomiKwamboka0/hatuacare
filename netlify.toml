@@ -7,8 +7,5 @@
 [functions]
   node_bundler = "esbuild"
 
-# the React app handles its own screens
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+# /api/* is answered by netlify/functions/api.mts (see its config.path).
+# The app is one page at /, so no catch-all redirect is needed.
