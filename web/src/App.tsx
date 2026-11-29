@@ -42,7 +42,7 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
       setSyncKey((k) => k + 1)
       await reload()
       setSyncedAt(new Date().toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" }))
-      toast.success(r.patients !== undefined ? `In sync with Google Sheets: ${r.patients} patient rows, ${r.supplies} supply rows` : "In sync")
+      toast.success(r.patients !== undefined ? `${status?.sheet_connected ? "In sync with Google Sheets" : "Up to date"}: ${r.patients} patient rows, ${r.supplies} supply rows` : "In sync")
     } catch (e) {
       toast.error(`Couldn't reach the Google Sheet. ${e instanceof Error ? e.message.replace(/^{"detail":"|"}$/g, "") : ""}`)
     } finally {

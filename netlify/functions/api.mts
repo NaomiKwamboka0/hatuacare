@@ -108,7 +108,7 @@ export default async (req: Request, _ctx: Context) => {
       const supplies = ((row.supplies as R[]) || []).filter((s) => !["", "0", 0, null, undefined].includes(s.qty as never))
       const isNote = row.is_patient_note !== false
       delete row.supplies; delete row.is_patient_note; delete row.next_rows; delete row.sheet_preview
-      const out: R = { saved_on_device: false, sent: 0, queued: 0, rows: {} }
+      const out: R = { saved_on_device: !linked(), sent: 0, queued: 0, rows: {} }
       if (isNote) {
         row.approved_by_role = who
         const r = await append("Patients", PATIENT_COLS, [patientToSheet(row)])

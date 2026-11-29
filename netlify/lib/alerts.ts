@@ -47,10 +47,10 @@ export async function build(notes: R[], ledger: R[], cat: Item[], now = nowLocal
   for (const s of stockStatus(ledger, cat, now.slice(0, 10))) {
     const where = { tab: "Stock", filters: { Ward: s.ward, Item: s.item } }
     if (s.action.startsWith("Stock-out")) {
-      const steps = [`Request ${s.suggested_order} ${s.unit}s from stores today`]
+      const steps = [Number(s.suggested_order) > 0 ? `Request ${s.suggested_order} ${s.unit}s from stores today` : "Request a fresh supply from stores today"]
       if (s.transfer) steps.unshift(s.transfer)
       out.push({ id: id("out", s.ward, s.item_id), level: "urgent", kind: "Stock", title: `${s.item} is out in ${s.ward}`,
-        who: "Ward in-charge, pharmacy / stores", do: steps, why: `Uses about ${s.daily_use} a day; the count has reached zero.`, goto: where })
+        who: "Ward in-charge, pharmacy / stores", do: steps, why: Number(s.daily_use) > 0 ? `Uses about ${s.daily_use} a day; the count has reached zero.` : "The count has reached zero.", goto: where })
     } else if (s.action.startsWith("Order")) {
       out.push({ id: id("order", s.ward, s.item_id), level: "action", kind: "Stock", title: `Order ${s.suggested_order} ${s.item} for ${s.ward}`,
         who: "Ward in-charge", do: [`About ${s.days_of_cover} days left. Send the request now so it arrives in time`],

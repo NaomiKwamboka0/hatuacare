@@ -6,12 +6,50 @@ import { getJSON, setJSON } from "./store"
 type R = Record<string, unknown>
 const KEEP = 3000
 
+// Example ward data, the same as the Google Sheet template: two weeks of counts and use, so stock maths has something to work on.
+const NAME: Record<string, string> = { gloves: "Examination gloves", syringe_5ml: "Syringe 5 ml", giving_set: "Giving set",
+  oxytocin: "Oxytocin 10 IU", delivery_pack: "Delivery pack", cannula: "IV cannula", saline_500: "Normal saline 500 ml", paracetamol: "Paracetamol 500 mg" }
+const OPENING: Record<string, Record<string, number>> = {
+  Maternity: { gloves: 3000, syringe_5ml: 300, giving_set: 70, oxytocin: 60, delivery_pack: 45, cannula: 70, saline_500: 60, paracetamol: 600 },
+  "Female Medical": { gloves: 120, syringe_5ml: 350, giving_set: 70, cannula: 60, saline_500: 45, paracetamol: 900 },
+}
+const DAILY: Record<string, Record<string, number>> = {
+  Maternity: { gloves: 10, syringe_5ml: 6, giving_set: 2, oxytocin: 3, delivery_pack: 2, cannula: 2, saline_500: 2, paracetamol: 12 },
+  "Female Medical": { gloves: 18, syringe_5ml: 9, giving_set: 3, cannula: 2, saline_500: 2, paracetamol: 25 },
+}
+const stamp = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 16).replace("T", " ")
+function exampleSupplies(): R[] {
+  const day0 = new Date(Date.now() - 14 * 86400_000); day0.setUTCHours(4, 30, 0, 0)
+  const at = (d: number, h = 0, m = 0) => new Date(day0.getTime() + d * 86400_000 + h * 3600_000 + m * 60_000)
+  const row = (t: Date, ward: string, id: string, what: string, qty: number, said: string, exp = "") =>
+    ({ Time: stamp(t), Ward: ward, Item: NAME[id], "What happened": what, Qty: qty, "Expiry date": exp, "What was said": said })
+  const out: R[] = []
+  for (const [w, st] of Object.entries(OPENING)) for (const [id, q] of Object.entries(st)) out.push(row(at(0), w, id, "Counted", q, `Tuna ${NAME[id].toLowerCase()} ${q}`))
+  for (let d = 0; d < 14; d++) for (const [w, use] of Object.entries(DAILY)) Object.entries(use).forEach(([id, q], j) =>
+    out.push(row(at(d, 6, j), w, id, "Used", q, `Tumetumia ${NAME[id].toLowerCase()} ${q}`)))
+  const soon = stamp(new Date(Date.now() + 16 * 86400_000)).slice(0, 10)
+  out.push(row(at(4, 5, 30), "Maternity", "oxytocin", "Received", 60, "Received 60 oxytocin", soon))
+  out.push(row(at(6, 4, 30), "Female Medical", "paracetamol", "Received", 1000, "Tumepokea paracetamol 1000", "2027-06-01"))
+  out.push(row(at(8, 3), "Maternity", "oxytocin", "Expired", 8, "Oxytocin 8 zimeexpire"))
+  out.push(row(at(9, 8), "Female Medical", "saline_500", "Wasted", 2, "2 bags of saline broken"))
+  return out.sort((a, b) => String(a.Time).localeCompare(String(b.Time)))
+}
+async function localRows(tab: string): Promise<R[]> {
+  const rows = await getJSON<R[]>(`tab:${tab}`, [])
+  if (tab === "Supplies" && !(await getJSON<boolean>("seeded:Supplies", false))) {
+    const all = [...exampleSupplies(), ...rows]
+    await setJSON(`tab:${tab}`, all); await setJSON("seeded:Supplies", true)
+    return all
+  }
+  return rows
+}
+
 const env = (k: string) => process.env[k] || ""
 export const linked = () => Boolean(env("HATUA_SHEET_WEBHOOK") && env("HATUA_SHEET_SECRET"))
 
 export async function readTab(tab: string): Promise<R[]> {
   if (!linked()) {
-    const rows = await getJSON<R[]>(`tab:${tab}`, [])
+    const rows = await localRows(tab)
     return rows.map((r, i) => ({ ...r, _row: i + 2 }))
   }
   const url = `${env("HATUA_SHEET_WEBHOOK")}?${new URLSearchParams({ secret: env("HATUA_SHEET_SECRET"), tab })}`
@@ -45,7 +83,7 @@ export async function post(body: R): Promise<R> {
 
 export async function append(tab: string, columns: string[], rows: R[]) {
   if (!linked()) {
-    const old = await getJSON<R[]>(`tab:${tab}`, [])
+    const old = await localRows(tab)
     const add = rows.map((r) => Object.fromEntries(columns.map((c) => [c, r[c] ?? ""])))
     const all = [...old, ...add].slice(-KEEP)
     await setJSON(`tab:${tab}`, all)

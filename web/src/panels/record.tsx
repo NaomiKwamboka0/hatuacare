@@ -150,8 +150,9 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true }: { voiceR
       const at = (res as { rows?: { Patients?: number; Supplies?: number } }).rows
       if (at && (at.Patients || at.Supplies)) setLiveRows(at)
       setLiveState("saved")
+      const where = (res as { saved_on_device?: boolean }).saved_on_device ? "Saved" : "Saved in Google Sheets"
       toast.success(
-        at?.Patients ? `Saved in Google Sheets, Patients row ${at.Patients}` : at?.Supplies ? `Saved in Google Sheets, Supplies row ${at.Supplies}`
+        at?.Patients ? `${where}, Patients row ${at.Patients}` : at?.Supplies ? `${where}, Supplies row ${at.Supplies}`
           : res.sent ? `Saved to the Google Sheet (${res.sent} row${res.sent > 1 ? "s" : ""})` : res.queued ? `Saved. ${res.queued} row(s) waiting for network` : "Saved on this device",
       )
       setRow(null)
