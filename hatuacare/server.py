@@ -70,23 +70,23 @@ async def require_sign_in(request: Request, call_next):
     return await call_next(request)
 
 
-class PhoneIn(BaseModel):
-    phone: str
+class EmailIn(BaseModel):
+    email: str
 
 
 class CodeIn(BaseModel):
-    phone: str
+    email: str
     code: str
 
 
 @app.post("/api/auth/request")
-def auth_request(body: PhoneIn):
-    return auth.request_code(body.phone)
+def auth_request(body: EmailIn):
+    return auth.request_code(body.email)
 
 
 @app.post("/api/auth/verify")
 def auth_verify(body: CodeIn, response: Response):
-    res = auth.verify(body.phone, body.code)
+    res = auth.verify(body.email, body.code)
     if res.get("ok"):
         response.set_cookie(COOKIE, res.pop("session"), max_age=auth.SESSION_TTL, httponly=True, samesite="lax",
                             secure=os.environ.get("HATUA_HTTPS") == "1")
@@ -108,8 +108,8 @@ def auth_logout(response: Response):
 
 
 @app.get("/api/auth/state")
-def auth_state(phone: str):
-    return {"status": auth.status(phone)}
+def auth_state(email: str):
+    return {"status": auth.status(email)}
 
 
 @app.get("/api/auth/decide", response_class=HTMLResponse)

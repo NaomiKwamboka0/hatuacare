@@ -297,9 +297,8 @@ us = wb.create_sheet("Users")
 header(us, ["Name", "Phone", "Email", "Role", "Status", "Code by", "Blocked at", "Decided", "Token"])
 for c, v in enumerate(["Admin", "", "ateidiana@gmail.com", "Admin", "Active", "Email"], 1):
     us.cell(row=2, column=c, value=v).font = BODY
-for c in (2, 3):
-    us.cell(row=2, column=c).fill = EDIT
-us.cell(row=4, column=1, value="Add one row per nurse. Phone like +254712345678. Code by: Email (free) or SMS. "
+us.cell(row=2, column=3).fill = EDIT
+us.cell(row=4, column=1, value="Add one row per nurse: name and email (that's how they sign in). Phone is only for SMS codes. "
         "Status: Active or Blocked. HatuaCare fills the last three columns.").font = NOTE
 us.column_dimensions["I"].hidden = True
 widths(us, [18, 16, 26, 12, 10, 10, 17, 22, 10])

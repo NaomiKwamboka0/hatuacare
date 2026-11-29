@@ -34,9 +34,9 @@ burnout. 5 of 7 said they would rather speak and approve than write.
 
 ### Signing in
 
-Only staff listed in the sheet's **Users** tab can open HatuaCare.
+Only staff listed in the sheet's **Users** tab (by email) can open HatuaCare.
 
-1. Type your phone number. HatuaCare sends a 6-digit code. It works once and expires after **60 seconds**.
+1. Type your work email. HatuaCare emails you a 6-digit code. It works once and expires after **60 seconds**.
 2. Type the code. A session lasts one 12-hour shift.
 3. Three wrong codes in a row and you're blocked. The admin (ateidiana@gmail.com) gets an email with two buttons:
    **Yes, let them back in** or **No, keep blocked**. Yes sets the Users row back to Active, emails the nurse, and
@@ -47,7 +47,7 @@ account). Sending it **by SMS** uses Africa's Talking: free in their sandbox for
 live. Set `Code by` to Email or SMS for each person in the Users tab. For SMS, set `AT_USERNAME`, `AT_API_KEY` and
 optionally `AT_SENDER_ID`.
 
-On a demo laptop with no sheet linked, start the server with `HATUA_DEMO_PHONE=07XXXXXXXX`. The code then shows in
+On a demo laptop with no sheet linked, start the server with `HATUA_DEMO_EMAIL=you@example.com`. The code then shows in
 the server window, and the admin's Yes/No links are printed there too.
 
 ### Alerts: who should do what, now
@@ -193,7 +193,7 @@ pytest -q
 | `HATUA_FACILITY` | – | Facility and ward label written on each row |
 | `HATUA_DATA_DIR` | `~/.hatuacare` | Device copy and offline queue |
 | `HATUA_ADMIN_EMAIL` | `ateidiana@gmail.com` | Who decides on blocked users |
-| `HATUA_DEMO_PHONE` | – | Demo laptop only: the phone number that can sign in without a sheet |
+| `HATUA_DEMO_EMAIL` | – | Demo laptop only: the email that can sign in without a sheet |
 | `HATUA_SESSION_KEY` | auto | Secret that signs sessions and codes (made on first run if unset) |
 | `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | – | Africa's Talking, for codes by SMS |
 

@@ -41,7 +41,7 @@ const server = createServer(async (req, res) => {
   sent.push(b)
   if (b.action === "send_code") return reply({ ok: true })
   if (b.action === "ask_admin" || b.action === "set_user") {
-    const u = tabs.Users.rows.find((r) => String(r[1]).replace(/\D/g, "") === String(b.phone).replace(/\D/g, ""))!
+    const u = tabs.Users.rows.find((r) => String(r[2]).toLowerCase() === String(b.email).toLowerCase())!
     u[4] = "Blocked"; u[8] = b.token
     return reply({ ok: true })
   }
@@ -75,14 +75,14 @@ after(() => server.close())
 
 test("locked until signed in; a code works once", async () => {
   assert.equal((await call("/notes")).status, 401)
-  const r = await call("/auth/request", { phone: "0712 345 678" })
+  const r = await call("/auth/request", { email: " W@Example.com " })
   assert.equal(r.data.ok, true)
   assert.equal(r.data.via, "email")
   assert.equal(sent.at(-1)!.action, "send_code")
-  const ok = await call("/auth/verify", { phone: "0712345678", code: r.data.dev_code })
+  const ok = await call("/auth/verify", { email: "w@example.com", code: r.data.dev_code })
   assert.equal(ok.data.ok, true)
   assert.equal((await call("/notes")).status, 200)
-  assert.equal((await call("/auth/verify", { phone: "0712345678", code: r.data.dev_code })).data.reason, "expired")
+  assert.equal((await call("/auth/verify", { email: "w@example.com", code: r.data.dev_code })).data.reason, "expired")
 })
 
 test("speech lands as live rows in the sheet, and edits in the sheet show in the app", async () => {
@@ -104,11 +104,11 @@ test("speech lands as live rows in the sheet, and edits in the sheet show in the
 
 test("three wrong codes block and ask the admin", async () => {
   cookie = ""
-  const r = await call("/auth/request", { phone: "0712345678" })
+  const r = await call("/auth/request", { email: "w@example.com" })
   const wrong = r.data.dev_code === "000000" ? "111111" : "000000"
-  await call("/auth/verify", { phone: "0712345678", code: wrong })
-  await call("/auth/verify", { phone: "0712345678", code: wrong })
-  const third = await call("/auth/verify", { phone: "0712345678", code: wrong })
+  await call("/auth/verify", { email: "w@example.com", code: wrong })
+  await call("/auth/verify", { email: "w@example.com", code: wrong })
+  const third = await call("/auth/verify", { email: "w@example.com", code: wrong })
   assert.equal(third.data.reason, "blocked")
   assert.equal(sent.at(-1)!.action, "ask_admin")
   assert.equal(tabs.Users.rows[0][4], "Blocked")

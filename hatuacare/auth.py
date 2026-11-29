@@ -76,34 +76,40 @@ def _save_local_users(u: dict) -> None:
     _local_users_path().write_text(json.dumps(u, indent=1), encoding="utf-8")
 
 
-def find_user(phone: str) -> Optional[dict]:
-    phone = norm_phone(phone)
+def norm_email(e: str) -> str:
+    return str(e or "").strip().lower()
+
+
+def find_user(email: str) -> Optional[dict]:
+    """People sign in with their email: it's how they're found and where the code goes."""
+    email = norm_email(email)
+    if "@" not in email:
+        return None
     rows = store.read_sheet("Users")
     if rows is not None:
         for r in rows:
-            if norm_phone(r.get("Phone", "")) == phone:
+            if norm_email(r.get("Email", "")) == email:
                 return r
         return None
     u = _local_users()
     if not u:  # first run on a demo laptop: the admin is the only user
-        boot = os.environ.get("HATUA_DEMO_PHONE")
+        boot = norm_email(os.environ.get("HATUA_DEMO_EMAIL", ""))
         if boot:
-            u[norm_phone(boot)] = {"Name": "Admin", "Phone": norm_phone(boot), "Email": ADMIN_EMAIL,
-                                   "Role": "Admin", "Status": "Active", "Code by": "Email"}
+            u[boot] = {"Name": "Admin", "Email": boot, "Role": "Admin", "Status": "Active", "Code by": "Email"}
             _save_local_users(u)
-    return u.get(phone)
+    return u.get(email)
 
 
-def set_status(phone: str, status: str, token: str = "") -> None:
-    phone = norm_phone(phone)
+def set_status(email: str, status: str, token: str = "") -> None:
+    email = norm_email(email)
     if store.read_sheet("Users") is not None:
-        store.post_action({"action": "set_user", "phone": phone, "status": status, "token": token})
+        store.post_action({"action": "set_user", "email": email, "status": status, "token": token})
         return
     u = _local_users()
-    if phone in u:
-        u[phone]["Status"] = status
-        u[phone]["Token"] = token
-        u[phone]["Blocked at" if status == "Blocked" else "Decided"] = datetime.now().isoformat(timespec="minutes")
+    if email in u:
+        u[email]["Status"] = status
+        u[email]["Token"] = token
+        u[email]["Blocked at" if status == "Blocked" else "Decided"] = datetime.now().isoformat(timespec="minutes")
         _save_local_users(u)
 
 
@@ -141,33 +147,33 @@ def _send_sms(phone: str, text: str) -> bool:
         return False
 
 
-def request_code(phone: str) -> dict:
-    phone = norm_phone(phone)
-    user = find_user(phone)
+def request_code(email: str) -> dict:
+    key = norm_email(email)
+    user = find_user(key)
     if not user:
         return {"ok": False, "reason": "unknown",
-                "message": "This number isn't on the staff list. Ask your ward in-charge to add you."}
+                "message": "This email isn't on the staff list. Ask your ward in-charge to add you."}
     if str(user.get("Status", "")).lower() == "blocked":
         return {"ok": False, "reason": "blocked", "message": "You're blocked. The admin has been asked to let you back in."}
-    p = _codes.get(phone)
+    p = _codes.get(key)
     if p and time.time() - p.sent_at < RESEND_GAP:
         return {"ok": False, "reason": "wait", "wait": int(RESEND_GAP - (time.time() - p.sent_at)),
                 "message": "A code was just sent. Wait a few seconds before asking for another."}
     code = f"{secrets.randbelow(10**6):06d}"
-    _codes[phone] = Pending(_hash(phone, code), time.time() + CODE_TTL, time.time())
+    _codes[key] = Pending(_hash(key, code), time.time() + CODE_TTL, time.time())
     text = f"HatuaCare sign-in code: {code}. It works once and expires in 60 seconds. Don't share it."
     by = str(user.get("Code by") or "Email")
     via = None
-    if by.lower() == "sms" and _send_sms(phone, text):
+    if by.lower() == "sms" and user.get("Phone") and _send_sms(norm_phone(user["Phone"]), text):
         via = "SMS"
     elif user.get("Email") and store.post_action({"action": "send_code", "email": user["Email"],
                                                   "name": user.get("Name", ""), "code": code}):
         via = "email"
-    out = {"ok": True, "expires_in": CODE_TTL, "via": via or "device", "tries_left": MAX_TRIES - _tries.get(phone, 0),
+    out = {"ok": True, "expires_in": CODE_TTL, "via": via or "device", "tries_left": MAX_TRIES - _tries.get(key, 0),
            "to": _mask(user, via)}
     if via is None:
         # Demo laptop with no SMS or sheet: the code shows in the server window only.
-        print(f"[HatuaCare] sign-in code for {phone}: {code} (expires in {CODE_TTL}s)", flush=True)
+        print(f"[HatuaCare] sign-in code for {key}: {code} (expires in {CODE_TTL}s)", flush=True)
         if os.environ.get("HATUA_DEV_CODES") == "1":
             out["dev_code"] = code
     return out
@@ -179,49 +185,48 @@ def _mask(user: dict, via: Optional[str]) -> str:
         return f"{p[:4]} *** {p[-3:]}"
     e = str(user.get("Email", ""))
     if via == "email" and "@" in e:
-        n, d = e.split("@", 1)
-        return f"{n[:2]}***@{d}"
+        return e
     return "the server window"
 
 
-def verify(phone: str, code: str) -> dict:
-    phone = norm_phone(phone)
-    user = find_user(phone)
+def verify(email: str, code: str) -> dict:
+    key = norm_email(email)
+    user = find_user(key)
     if not user:
-        return {"ok": False, "reason": "unknown", "message": "This number isn't on the staff list."}
+        return {"ok": False, "reason": "unknown", "message": "This email isn't on the staff list."}
     if str(user.get("Status", "")).lower() == "blocked":
         return {"ok": False, "reason": "blocked", "message": "You're blocked. The admin has been asked to let you back in."}
-    p = _codes.get(phone)
+    p = _codes.get(key)
     if not p or time.time() > p.expires:
-        _codes.pop(phone, None)
+        _codes.pop(key, None)
         return {"ok": False, "reason": "expired", "message": "That code has expired. Ask for a new one.",
-                "tries_left": MAX_TRIES - _tries.get(phone, 0)}
-    if hmac.compare_digest(p.code_hash, _hash(phone, re.sub(r"\D", "", code))):
-        _codes.pop(phone, None)
-        _tries.pop(phone, None)
+                "tries_left": MAX_TRIES - _tries.get(key, 0)}
+    if hmac.compare_digest(p.code_hash, _hash(key, re.sub(r"\D", "", code))):
+        _codes.pop(key, None)
+        _tries.pop(key, None)
         return {"ok": True, "session": make_session(user), "name": user.get("Name", ""), "role": user.get("Role", "")}
-    _tries[phone] = _tries.get(phone, 0) + 1
-    left = MAX_TRIES - _tries[phone]
+    _tries[key] = _tries.get(key, 0) + 1
+    left = MAX_TRIES - _tries[key]
     if left > 0:
         return {"ok": False, "reason": "wrong", "tries_left": left,
                 "message": f"That code is wrong. {left} {'try' if left == 1 else 'tries'} left."}
-    _codes.pop(phone, None)
-    _tries.pop(phone, None)
+    _codes.pop(key, None)
+    _tries.pop(key, None)
     block(user)
     return {"ok": False, "reason": "blocked", "tries_left": 0,
             "message": "Three wrong codes, so you're blocked for now. We've emailed the admin to let you back in."}
 
 
 def block(user: dict) -> None:
-    phone = norm_phone(user.get("Phone", ""))
+    email = norm_email(user.get("Email", ""))
     token = secrets.token_urlsafe(18)
-    set_status(phone, "Blocked", token)
-    store.post_action({"action": "ask_admin", "admin": ADMIN_EMAIL, "phone": phone, "name": user.get("Name", ""),
+    set_status(email, "Blocked", token)
+    store.post_action({"action": "ask_admin", "admin": ADMIN_EMAIL, "email": email, "phone": user.get("Phone", ""), "name": user.get("Name", ""),
                        "role": user.get("Role", ""), "token": token,
                        "at": datetime.now().strftime("%d %b %Y, %H:%M")})
     if not store.sheet_tabs():
         base = os.environ.get("HATUA_PUBLIC_URL", "http://localhost:8090")
-        print(f"[HatuaCare] {user.get('Name')} ({phone}) is blocked. Admin: "
+        print(f"[HatuaCare] {user.get('Name')} ({email}) is blocked. Admin: "
               f"unblock {base}/api/auth/decide?token={token}&choice=yes  ·  keep blocked {base}/api/auth/decide?token={token}&choice=no",
               flush=True)
 
@@ -229,33 +234,33 @@ def block(user: dict) -> None:
 def decide_local(token: str, choice: str) -> Optional[dict]:
     """Admin's Yes / No on a demo laptop (with a linked sheet the Apps Script handles this)."""
     u = _local_users()
-    for phone, row in u.items():
+    for email, row in u.items():
         if token and row.get("Token") == token:
-            set_status(phone, "Active" if choice == "yes" else "Blocked", "")
+            set_status(email, "Active" if choice == "yes" else "Blocked", "")
             return row
     return None
 
 
-def status(phone: str) -> str:
-    u = find_user(phone)
+def status(email: str) -> str:
+    u = find_user(email)
     return str(u.get("Status", "")) if u else "Unknown"
 
 
 # ------------------------------------------------------------------ sessions
 
 def make_session(user: dict) -> str:
-    body = f"{norm_phone(user.get('Phone', ''))}|{user.get('Name', '')}|{user.get('Role', '')}|{int(time.time()) + SESSION_TTL}"
+    body = f"{norm_email(user.get('Email', ''))}|{user.get('Name', '')}|{user.get('Role', '')}|{int(time.time()) + SESSION_TTL}"
     sig = hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
     return f"{body}|{sig}"
 
 
 def read_session(token: str) -> Optional[dict]:
     try:
-        phone, name, role, exp, sig = token.split("|")
+        email, name, role, exp, sig = token.split("|")
     except (AttributeError, ValueError):
         return None
-    body = f"{phone}|{name}|{role}|{exp}"
+    body = f"{email}|{name}|{role}|{exp}"
     good = hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
     if not hmac.compare_digest(sig, good) or time.time() > int(exp):
         return None
-    return {"phone": phone, "name": name, "role": role}
+    return {"email": email, "name": name, "role": role}

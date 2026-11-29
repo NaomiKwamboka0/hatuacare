@@ -52,9 +52,9 @@ export default async (req: Request, _ctx: Context) => {
       return json({ openjarvis_url: jarvis || "", speech, sheet_connected: linked(), sheet_url: sheetUrl(),
         facility: process.env.HATUA_FACILITY || "" })
     }
-    if (path === "/auth/request" && method === "POST") return json(await auth.requestCode(String(body.phone || "")))
+    if (path === "/auth/request" && method === "POST") return json(await auth.requestCode(String(body.email || body.phone || "")))
     if (path === "/auth/verify" && method === "POST") {
-      const r = (await auth.verify(String(body.phone || ""), String(body.code || ""))) as R
+      const r = (await auth.verify(String(body.email || body.phone || ""), String(body.code || ""))) as R
       if (r.ok) {
         const s = encodeURIComponent(String(r.session)); delete r.session
         return json(r, 200, { "Set-Cookie": `${COOKIE}=${s}; Path=/; Max-Age=${auth.SESSION_TTL}; HttpOnly; SameSite=Lax; Secure` })
@@ -67,7 +67,7 @@ export default async (req: Request, _ctx: Context) => {
       return json({ signed_in: Boolean(s), ...(s || {}), auth: true })
     }
     if (path === "/auth/logout") return json({ ok: true }, 200, { "Set-Cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure` })
-    if (path === "/auth/state") return json({ status: await auth.status(url.searchParams.get("phone") || "") })
+    if (path === "/auth/state") return json({ status: await auth.status(url.searchParams.get("email") || "") })
     if (path === "/auth/decide") {
       const phone = await auth.demoDecide(url.searchParams.get("token") || "", url.searchParams.get("choice") || "")
       return new Response(`<meta name=viewport content="width=device-width"><div style="font-family:Arial;max-width:420px;margin:60px auto">

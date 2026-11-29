@@ -8,7 +8,7 @@
  *      ADMIN_EMAIL  = ateidiana@gmail.com  (who decides on blocked users)
  *      TEAM_EMAILS  = in-charge@…, matron@…  (optional: urgent alerts are emailed here)
  * 2b. Run setup() once (pick it in the toolbar, press Run). It makes the Users tab with you as admin.
- *     Put your phone number in it, and add a row for each nurse who should sign in.
+ *     Add a row for each nurse who should sign in: name and email (phone only if you want SMS codes).
  * 3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the /exec link.
  *    Google asks you to allow "send email as you" once. That's for the codes and alerts.
  * 4. Give the link and the secret to whoever runs HatuaCare (HATUA_SHEET_WEBHOOK, HATUA_SHEET_SECRET).
@@ -53,7 +53,7 @@ function doPost(e) {
   if (!ok_(body.secret)) return json_({ ok: false, error: 'bad secret' });
   if (body.action === 'send_code') return json_(sendCode_(body));
   if (body.action === 'ask_admin') return json_(askAdmin_(body));
-  if (body.action === 'set_user') return json_(setUser_(body.phone, body.status, body.token));
+  if (body.action === 'set_user') return json_(setUser_(body.email, body.status, body.token));
   if (WRITABLE.indexOf(body.tab) < 0) return json_({ ok: false, error: 'tab is read-only' });
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(body.tab);
@@ -90,7 +90,7 @@ function doPost(e) {
 function setup() {
   const sh = usersSheet_();
   if (sh.getLastRow() < 2) {
-    sh.appendRow(['Admin', '', prop_('ADMIN_EMAIL') || 'ateidiana@gmail.com', 'Admin', 'Active', 'Email', '', '', '']);
+    sh.appendRow(['Admin', '', prop_('ADMIN_EMAIL') || 'ateidiana@gmail.com', 'Admin', 'Active', 'Email', '', '', '']);   // signs in with this email
   }
   sh.getRange('B:B').setNumberFormat('@');   // keep phone numbers as text (+2547…)
 }
@@ -135,13 +135,13 @@ function digits_(p) {
   return d;
 }
 
-function setUser_(phone, status, token) {
+function setUser_(email, status, token) {
   const sh = usersSheet_();
   const v = sh.getDataRange().getValues();
   const h = v[0];
   const c = n => h.indexOf(n) + 1;
   for (let i = 1; i < v.length; i++) {
-    if (digits_(v[i][c('Phone') - 1]) === digits_(phone)) {
+    if (String(v[i][c('Email') - 1]).trim().toLowerCase() === String(email).trim().toLowerCase()) {
       sh.getRange(i + 1, c('Status')).setValue(status);
       sh.getRange(i + 1, c('Token')).setValue(token || '');
       if (status === 'Blocked') sh.getRange(i + 1, c('Blocked at')).setValue(new Date());
@@ -152,7 +152,7 @@ function setUser_(phone, status, token) {
 }
 
 function askAdmin_(b) {
-  setUser_(b.phone, 'Blocked', b.token);
+  setUser_(b.email, 'Blocked', b.token);
   const admin = prop_('ADMIN_EMAIL') || b.admin;
   const url = ScriptApp.getService().getUrl();
   const btn = (label, choice, bg, fg) =>
@@ -160,14 +160,14 @@ function askAdmin_(b) {
     'style="display:inline-block;padding:12px 22px;border-radius:10px;font-weight:bold;text-decoration:none;margin-right:8px;background:' + bg + ';color:' + fg + '">' + label + '</a>';
   MailApp.sendEmail({
     to: admin,
-    subject: 'HatuaCare: unblock ' + (b.name || b.phone) + '?',
-    body: (b.name || b.phone) + ' typed a wrong code three times at ' + b.at + ' and is blocked.\n\n' +
+    subject: 'HatuaCare: unblock ' + (b.name || b.email) + '?',
+    body: (b.name || b.email) + ' typed a wrong code three times at ' + b.at + ' and is blocked.\n\n' +
           'Yes, unblock: ' + url + '?action=decide&choice=yes&token=' + b.token + '\n' +
           'No, keep blocked: ' + url + '?action=decide&choice=no&token=' + b.token,
     htmlBody: card_('Unblock ' + (b.name || 'this person') + '?',
       '<p style="color:#555;margin:0 0 6px"><b>' + (b.name || '') + '</b> ' + (b.role ? '(' + b.role + ') ' : '') +
       'typed a wrong code three times and is now blocked.</p>' +
-      '<p style="color:#888;font-size:13px;margin:0 0 20px">Phone ' + b.phone + ' · ' + b.at + '</p>' +
+      '<p style="color:#888;font-size:13px;margin:0 0 20px">' + b.email + ' · ' + b.at + '</p>' +
       btn('Yes, let them back in', 'yes', INK, '#ffffff') + btn('No, keep blocked', 'no', '#f1f1f6', '#1d1d2b') +
       '<p style="color:#888;font-size:12px;margin-top:20px">If this wasn\'t them, choose No and check who has their phone.</p>'),
   });

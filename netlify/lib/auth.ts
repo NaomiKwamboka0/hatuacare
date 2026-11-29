@@ -1,5 +1,5 @@
 // Sign in with a one-time code. Port of hatuacare/auth.py for Netlify.
-// Staff list = Users tab in the sheet. Code: 6 digits, works once, 60 seconds.
+// Staff list = Users tab in the sheet; people sign in with their email. Code: 6 digits, works once, 60 seconds.
 // Three wrong codes → blocked; the sheet's Apps Script emails the admin a Yes / No card.
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto"
 
@@ -17,6 +17,10 @@ const admin = () => process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com"
 const hmac = (s: string) => createHmac("sha256", key()).update(s).digest("hex")
 const now = () => Date.now() / 1000
 
+export function normEmail(e: string): string {
+  return String(e || "").trim().toLowerCase()
+}
+
 export function normPhone(p: string): string {
   let d = String(p || "").replace(/\D/g, "")
   if (d.startsWith("0") && d.length === 10) d = "254" + d.slice(1)
@@ -24,16 +28,18 @@ export function normPhone(p: string): string {
   return d ? "+" + d : ""
 }
 
-async function findUser(phone: string): Promise<R | null> {
-  phone = normPhone(phone)
+// Users are found by email: that's what they sign in with, and where the code goes.
+async function findUser(email: string): Promise<R | null> {
+  email = normEmail(email)
+  if (!email.includes("@")) return null
   if (!linked()) {
-    const demo = process.env.HATUA_DEMO_PHONE
-    return demo && normPhone(demo) === phone
-      ? { Name: "Admin", Phone: phone, Email: admin(), Role: "Admin", Status: (await getJSON(`demo-status:${phone}`, "Active")), "Code by": "Email" }
+    const demo = normEmail(process.env.HATUA_DEMO_EMAIL || "")
+    return demo && demo === email
+      ? { Name: "Admin", Email: email, Role: "Admin", Status: (await getJSON(`demo-status:${email}`, "Active")), "Code by": "Email" }
       : null
   }
   const users = await readTab("Users")
-  return users.find((u) => normPhone(String(u.Phone || "")) === phone) || null
+  return users.find((u) => normEmail(String(u.Email || "")) === email) || null
 }
 
 const isBlocked = (u: R) => String(u.Status || "").toLowerCase() === "blocked"
@@ -55,69 +61,69 @@ async function sendSms(phone: string, text: string): Promise<boolean> {
 function mask(u: R, via: string) {
   if (via === "SMS") { const p = normPhone(String(u.Phone)); return `${p.slice(0, 4)} *** ${p.slice(-3)}` }
   const e = String(u.Email || "")
-  if (via === "email" && e.includes("@")) { const [n, d] = e.split("@"); return `${n.slice(0, 2)}***@${d}` }
+  if (via === "email" && e.includes("@")) return e
   return ""
 }
 
-export async function requestCode(phoneIn: string) {
-  const phone = normPhone(phoneIn)
-  const u = await findUser(phone)
-  if (!u) return { ok: false, reason: "unknown", message: "This number isn't on the staff list. Ask your ward in-charge to add you." }
+export async function requestCode(emailIn: string) {
+  const key = normEmail(emailIn)  // codes and tries are kept per email
+  const u = await findUser(key)
+  if (!u) return { ok: false, reason: "unknown", message: "This email isn't on the staff list. Ask your ward in-charge to add you." }
   if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." }
-  const prev = await getJSON<{ sent_at: number } | null>(`code:${phone}`, null)
+  const prev = await getJSON<{ sent_at: number } | null>(`code:${key}`, null)
   if (prev && now() - prev.sent_at < RESEND_GAP)
     return { ok: false, reason: "wait", wait: Math.ceil(RESEND_GAP - (now() - prev.sent_at)), message: "A code was just sent. Wait a few seconds." }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0")
-  await setJSON(`code:${phone}`, { hash: hmac(`${phone}:${code}`), expires: now() + CODE_TTL, sent_at: now() })
+  await setJSON(`code:${key}`, { hash: hmac(`${key}:${code}`), expires: now() + CODE_TTL, sent_at: now() })
   const text = `HatuaCare sign-in code: ${code}. It works once and expires in 60 seconds. Don't share it.`
   let via = ""
-  if (String(u["Code by"] || "").toLowerCase() === "sms" && (await sendSms(phone, text))) via = "SMS"
+  if (String(u["Code by"] || "").toLowerCase() === "sms" && u.Phone && (await sendSms(normPhone(String(u.Phone)), text))) via = "SMS"
   else if (u.Email && linked()) {
     try { await post({ action: "send_code", email: u.Email, name: u.Name || "", code }); via = "email" } catch { /* fall through */ }
   }
-  const tries = await getJSON<number>(`tries:${phone}`, 0)
+  const tries = await getJSON<number>(`tries:${key}`, 0)
   const out: R = { ok: true, expires_in: CODE_TTL, via: via || "device", to: mask(u, via), tries_left: MAX_TRIES - tries }
   if (!via || process.env.HATUA_DEV_CODES === "1") {
-    console.log(`[HatuaCare] code for ${phone}: ${code}`)
+    console.log(`[HatuaCare] code for ${key}: ${code}`)
     if (process.env.HATUA_DEV_CODES === "1") out.dev_code = code
   }
   return out
 }
 
-export async function verify(phoneIn: string, codeIn: string) {
-  const phone = normPhone(phoneIn)
-  const u = await findUser(phone)
-  if (!u) return { ok: false, reason: "unknown", message: "This number isn't on the staff list." }
+export async function verify(emailIn: string, codeIn: string) {
+  const key = normEmail(emailIn)
+  const u = await findUser(key)
+  if (!u) return { ok: false, reason: "unknown", message: "This email isn't on the staff list." }
   if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." }
-  const p = await getJSON<{ hash: string; expires: number } | null>(`code:${phone}`, null)
-  const tries = await getJSON<number>(`tries:${phone}`, 0)
+  const p = await getJSON<{ hash: string; expires: number } | null>(`code:${key}`, null)
+  const tries = await getJSON<number>(`tries:${key}`, 0)
   if (!p || now() > p.expires) {
-    await del(`code:${phone}`)
+    await del(`code:${key}`)
     return { ok: false, reason: "expired", message: "That code has expired. Ask for a new one.", tries_left: MAX_TRIES - tries }
   }
-  const given = hmac(`${phone}:${String(codeIn).replace(/\D/g, "")}`)
+  const given = hmac(`${key}:${String(codeIn).replace(/\D/g, "")}`)
   if (timingSafeEqual(Buffer.from(given), Buffer.from(p.hash))) {
-    await del(`code:${phone}`); await del(`tries:${phone}`)
+    await del(`code:${key}`); await del(`tries:${key}`)
     return { ok: true, session: makeSession(u), name: String(u.Name || ""), role: String(u.Role || "") }
   }
   const t = tries + 1
   const left = MAX_TRIES - t
   if (left > 0) {
-    await setJSON(`tries:${phone}`, t)
+    await setJSON(`tries:${key}`, t)
     return { ok: false, reason: "wrong", tries_left: left, message: `That code is wrong. ${left} ${left === 1 ? "try" : "tries"} left.` }
   }
-  await del(`code:${phone}`); await del(`tries:${phone}`)
+  await del(`code:${key}`); await del(`tries:${key}`)
   await block(u)
   return { ok: false, reason: "blocked", tries_left: 0,
            message: "Three wrong codes, so you're blocked for now. We've emailed the admin to let you back in." }
 }
 
 async function block(u: R) {
-  const phone = normPhone(String(u.Phone))
+  const email = normEmail(String(u.Email))
   const token = randomBytes(18).toString("base64url")
-  if (!linked()) { await setJSON(`demo-status:${phone}`, "Blocked"); await setJSON(`demo-token:${token}`, phone); return }
+  if (!linked()) { await setJSON(`demo-status:${email}`, "Blocked"); await setJSON(`demo-token:${token}`, email); return }
   try {
-    await post({ action: "ask_admin", admin: admin(), phone, name: u.Name || "", role: u.Role || "", token,
+    await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token,
       at: new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 16).replace("T", " ") })
   } catch (e) {
     console.error("[HatuaCare] couldn't ask the admin:", e)
@@ -132,13 +138,13 @@ export async function demoDecide(token: string, choice: string) {
   return phone
 }
 
-export async function status(phone: string) {
-  const u = await findUser(phone)
+export async function status(email: string) {
+  const u = await findUser(email)
   return u ? String(u.Status || "Active") : "Unknown"
 }
 
 export function makeSession(u: R) {
-  const body = `${normPhone(String(u.Phone || ""))}|${u.Name || ""}|${u.Role || ""}|${Math.floor(now()) + SESSION_TTL}`
+  const body = `${normEmail(String(u.Email || ""))}|${u.Name || ""}|${u.Role || ""}|${Math.floor(now()) + SESSION_TTL}`
   return `${body}|${hmac(body).slice(0, 32)}`
 }
 
@@ -146,8 +152,8 @@ export function readSession(token: string | undefined) {
   if (!token) return null
   const parts = decodeURIComponent(token).split("|")
   if (parts.length !== 5) return null
-  const [phone, name, role, exp, sig] = parts
-  const good = hmac(`${phone}|${name}|${role}|${exp}`).slice(0, 32)
+  const [email, name, role, exp, sig] = parts
+  const good = hmac(`${email}|${name}|${role}|${exp}`).slice(0, 32)
   if (sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good)) || now() > Number(exp)) return null
-  return { phone, name, role }
+  return { email, name, role }
 }

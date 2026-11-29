@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Activity, ArrowLeft, Lock, MessageSquareText, ShieldCheck } from "lucide-react"
+import { Activity, ArrowLeft, Lock, Mail, ShieldCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -7,7 +7,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
-type Step = "phone" | "code" | "blocked"
+type Step = "email" | "code" | "blocked"
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -36,8 +36,8 @@ function Countdown({ left, total }: { left: number; total: number }) {
 }
 
 export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
-  const [step, setStep] = useState<Step>("phone")
-  const [phone, setPhone] = useState("")
+  const [step, setStep] = useState<Step>("email")
+  const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [sent, setSent] = useState<Sent | null>(null)
   const [left, setLeft] = useState(0)
@@ -54,13 +54,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
   useEffect(() => {
     if (step !== "blocked") return
     const t = window.setInterval(async () => {
-      const r = await fetch(`/api/auth/state?phone=${encodeURIComponent(phone)}`).then((x) => x.json()).catch(() => null)
+      const r = await fetch(`/api/auth/state?email=${encodeURIComponent(email)}`).then((x) => x.json()).catch(() => null)
       if (r?.status === "Active") {
-        setStep("phone"); setMsg("The admin has let you back in. Ask for a new code."); setTries(3)
+        setStep("email"); setMsg("The admin has let you back in. Ask for a new code."); setTries(3)
       }
     }, 10_000)
     return () => window.clearInterval(t)
-  }, [step, phone])
+  }, [step, email])
 
   const startTimer = (secs: number) => {
     window.clearInterval(timer.current)
@@ -71,7 +71,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
   const send = async () => {
     setBusy(true); setMsg("")
     try {
-      const r = await post<Sent>("/api/auth/request", { phone })
+      const r = await post<Sent>("/api/auth/request", { email })
       if (r.ok) {
         setSent(r); setStep("code"); setCode(""); setOtpKey((k) => k + 1); setTries(r.tries_left ?? 3); startTimer(r.expires_in ?? 60)
       } else if (r.reason === "blocked") {
@@ -90,7 +90,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
     if (value.length < 6 || busy) return
     setBusy(true)
     try {
-      const r = await post<Checked>("/api/auth/verify", { phone, code: value })
+      const r = await post<Checked>("/api/auth/verify", { email, code: value })
       if (r.ok) return onSignedIn(r.name ?? "")
       if (r.reason === "blocked") { setStep("blocked"); window.clearInterval(timer.current); return }
       setTries(r.tries_left ?? tries)
@@ -118,21 +118,20 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
         </div>
 
         <div className="rounded-2xl border bg-card/90 p-6 shadow-xl shadow-indigo-950/5 backdrop-blur">
-          {step === "phone" && (
+          {step === "email" && (
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void send() }}>
               <div>
                 <h2 className="text-lg font-semibold">Sign in</h2>
-                <p className="text-sm text-muted-foreground">We'll send you a one-time code. It expires after 60 seconds.</p>
+                <p className="text-sm text-muted-foreground">Type your work email. We'll email you a one-time code that expires after 60 seconds.</p>
               </div>
-              <div className="flex overflow-hidden rounded-lg border bg-background focus-within:ring-[3px] focus-within:ring-ring/50">
-                <span className="flex items-center border-r bg-muted px-3 text-sm whitespace-nowrap text-muted-foreground">🇰🇪 +254</span>
-                <Input autoFocus inputMode="tel" autoComplete="tel" placeholder="712 345 678" value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="h-11 rounded-none border-0 text-base shadow-none focus-visible:ring-0" />
+              <div className="relative">
+                <Mail className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input autoFocus type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email}
+                  onChange={(e) => setEmail(e.target.value)} className="h-11 pl-9 text-base" />
               </div>
               {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
-              <Button className="h-11 w-full text-base" disabled={busy || phone.replace(/\D/g, "").length < 9}>
-                {busy ? <Spinner /> : <MessageSquareText />} Send me a code
+              <Button className="h-11 w-full text-base" disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())}>
+                {busy ? <Spinner /> : <Mail />} Email me a code
               </Button>
               <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
                 <ShieldCheck className="size-3.5" /> Only staff on the ward list can sign in
@@ -142,9 +141,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
 
           {step === "code" && (
             <div className="space-y-5">
-              <button onClick={() => { setStep("phone"); setMsg(""); window.clearInterval(timer.current) }}
+              <button onClick={() => { setStep("email"); setMsg(""); window.clearInterval(timer.current) }}
                 className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-                <ArrowLeft className="size-4" /> Change number
+                <ArrowLeft className="size-4" /> Change email
               </button>
               <div className="flex items-center justify-between gap-4">
                 <div>
