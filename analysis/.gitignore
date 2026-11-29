@@ -1,0 +1,3 @@
+# Raw challenge data stays local; charts/results are committed only after the real-data run
+data/*
+!data/.gitkeep
