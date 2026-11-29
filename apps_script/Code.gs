@@ -154,16 +154,17 @@ function setUser_(email, status, token) {
 function askAdmin_(b) {
   setUser_(b.email, 'Blocked', b.token);
   const admin = prop_('ADMIN_EMAIL') || b.admin;
-  const url = ScriptApp.getService().getUrl();
+  const url = b.decide_url || ScriptApp.getService().getUrl();
+  const sep = b.decide_url ? '?' : '?action=decide&';
   const btn = (label, choice, bg, fg) =>
-    '<a href="' + url + '?action=decide&choice=' + choice + '&token=' + encodeURIComponent(b.token) + '" ' +
+    '<a href="' + url + sep + 'choice=' + choice + '&token=' + encodeURIComponent(b.token) + '" ' +
     'style="display:inline-block;padding:12px 22px;border-radius:10px;font-weight:bold;text-decoration:none;margin-right:8px;background:' + bg + ';color:' + fg + '">' + label + '</a>';
   MailApp.sendEmail({
     to: admin,
     subject: 'HatuaCare: unblock ' + (b.name || b.email) + '?',
     body: (b.name || b.email) + ' typed a wrong code three times at ' + b.at + ' and is blocked.\n\n' +
-          'Yes, unblock: ' + url + '?action=decide&choice=yes&token=' + b.token + '\n' +
-          'No, keep blocked: ' + url + '?action=decide&choice=no&token=' + b.token,
+          'Yes, unblock: ' + url + sep + 'choice=yes&token=' + b.token + '\n' +
+          'No, keep blocked: ' + url + sep + 'choice=no&token=' + b.token,
     htmlBody: card_('Unblock ' + (b.name || 'this person') + '?',
       '<p style="color:#555;margin:0 0 6px"><b>' + (b.name || '') + '</b> ' + (b.role ? '(' + b.role + ') ' : '') +
       'typed a wrong code three times and is now blocked.</p>' +

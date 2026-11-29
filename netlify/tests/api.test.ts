@@ -127,7 +127,19 @@ test("the Advisor asks follow-up questions first, then answers step by step with
   assert.match(ctx, /Examination gloves/)
 })
 
+test("the admin email can always sign in, even with no row in Users", async () => {
+  cookie = ""
+  process.env.HATUA_ADMIN_EMAIL = "ateidiana@gmail.com"
+  const r = await call("/auth/request", { email: "AteiDiana@gmail.com" })
+  assert.equal(r.data.ok, true)
+  const ok = await call("/auth/verify", { email: "ateidiana@gmail.com", code: r.data.dev_code })
+  assert.equal(ok.data.ok, true)
+  assert.equal(ok.data.role, "Admin")
+  assert.equal((await call("/auth/request", { email: "someone@else.com" })).data.reason, "unknown")
+})
+
 test("three wrong codes block and ask the admin", async () => {
+  cookie = ""
   cookie = ""
   const r = await call("/auth/request", { email: "w@example.com" })
   const wrong = r.data.dev_code === "000000" ? "111111" : "000000"

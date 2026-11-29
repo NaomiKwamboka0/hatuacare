@@ -28,18 +28,26 @@ export function normPhone(p: string): string {
   return d ? "+" + d : ""
 }
 
+/** Emails that can always sign in: the admin, plus HATUA_ALLOWED_EMAILS (comma separated). */
+function alwaysAllowed(): string[] {
+  return [admin(), ...(process.env.HATUA_ALLOWED_EMAILS || "").split(","), process.env.HATUA_DEMO_EMAIL || ""]
+    .map(normEmail).filter((e) => e.includes("@"))
+}
+
 // Users are found by email: that's what they sign in with, and where the code goes.
 async function findUser(email: string): Promise<R | null> {
   email = normEmail(email)
   if (!email.includes("@")) return null
-  if (!linked()) {
-    const demo = normEmail(process.env.HATUA_DEMO_EMAIL || "")
-    return demo && demo === email
-      ? { Name: "Admin", Email: email, Role: "Admin", Status: (await getJSON(`demo-status:${email}`, "Active")), "Code by": "Email" }
-      : null
+  if (linked()) {
+    const users = await readTab("Users")
+    const row = users.find((u) => normEmail(String(u.Email || "")) === email)
+    if (row) return row
   }
-  const users = await readTab("Users")
-  return users.find((u) => normEmail(String(u.Email || "")) === email) || null
+  if (alwaysAllowed().includes(email)) {
+    return { Name: email === admin() ? "Admin" : email.split("@")[0], Email: email, Role: email === admin() ? "Admin" : "Nurse",
+             Status: await getJSON(`status:${email}`, "Active"), "Code by": "Email", _builtin: true }
+  }
+  return null
 }
 
 const isBlocked = (u: R) => String(u.Status || "").toLowerCase() === "blocked"
@@ -121,9 +129,12 @@ export async function verify(emailIn: string, codeIn: string) {
 async function block(u: R) {
   const email = normEmail(String(u.Email))
   const token = randomBytes(18).toString("base64url")
-  if (!linked()) { await setJSON(`demo-status:${email}`, "Blocked"); await setJSON(`demo-token:${token}`, email); return }
+  if (u._builtin) { await setJSON(`status:${email}`, "Blocked"); await setJSON(`demo-token:${token}`, email) }
+  if (!linked()) return
   try {
-    await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token,
+    // people who aren't in the Users tab are unblocked by this site, not by the sheet
+    const decide_url = u._builtin && process.env.URL ? `${process.env.URL}/api/auth/decide` : ""
+    await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token, decide_url,
       at: new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 16).replace("T", " ") })
   } catch (e) {
     console.error("[HatuaCare] couldn't ask the admin:", e)
@@ -134,7 +145,7 @@ export async function demoDecide(token: string, choice: string) {
   const phone = await getJSON<string | null>(`demo-token:${token}`, null)
   if (!phone) return null
   await del(`demo-token:${token}`)
-  await setJSON(`demo-status:${phone}`, choice === "yes" ? "Active" : "Blocked")
+  await setJSON(`status:${phone}`, choice === "yes" ? "Active" : "Blocked")
   return phone
 }
 

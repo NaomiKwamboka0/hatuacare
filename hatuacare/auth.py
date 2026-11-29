@@ -90,8 +90,14 @@ def find_user(email: str) -> Optional[dict]:
         for r in rows:
             if norm_email(r.get("Email", "")) == email:
                 return r
-        return None
+    allowed = {norm_email(ADMIN_EMAIL), *(norm_email(e) for e in os.environ.get("HATUA_ALLOWED_EMAILS", "").split(",") if "@" in e)}
     u = _local_users()
+    if email in allowed and email not in u:  # the admin (and any allow-listed email) can always sign in
+        u[email] = {"Name": "Admin" if email == norm_email(ADMIN_EMAIL) else email.split("@")[0], "Email": email,
+                    "Role": "Admin" if email == norm_email(ADMIN_EMAIL) else "Nurse", "Status": "Active", "Code by": "Email"}
+        _save_local_users(u)
+    if rows is not None and email not in allowed:
+        return None
     if not u:  # first run on a demo laptop: the admin is the only user
         boot = norm_email(os.environ.get("HATUA_DEMO_EMAIL", ""))
         if boot:

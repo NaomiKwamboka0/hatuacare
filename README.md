@@ -46,7 +46,8 @@ rules are in `hatuacare/data/advisor.json`.
 
 ### Signing in
 
-Only staff listed in the sheet's **Users** tab (by email) can open HatuaCare.
+Only staff listed in the sheet's **Users** tab (by email) can open HatuaCare. The admin email
+(`HATUA_ADMIN_EMAIL`, ateidiana@gmail.com) can always sign in, and so can anyone in `HATUA_ALLOWED_EMAILS`.
 
 1. Type your work email. HatuaCare emails you a 6-digit code. It works once and expires after **60 seconds**.
 2. Type the code. A session lasts one 12-hour shift.
