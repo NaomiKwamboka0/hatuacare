@@ -109,7 +109,7 @@ def read_sheet(tab: str) -> list[dict] | None:
             return None
         out = []
         for row in data["rows"]:
-            rec = from_sheet(tab, row)
+            rec = from_sheet(tab, row) if tab in COLS else dict(row)
             rec["_row"] = row.get("_row")  # the row number in the Google Sheet, for "where did this come from"
             out.append(rec)
         return out
@@ -186,6 +186,17 @@ def post_raw(tab: str, columns: list[str], rows: list[dict]) -> bool:
             "rows": [[r.get(c, "") for c in columns] for r in rows]}
     try:
         r = httpx.post(_webhook(), json=body, timeout=30, follow_redirects=True)
+        return r.status_code == 200 and r.json().get("ok") is True
+    except Exception:
+        return False
+
+
+def post_action(body: dict) -> bool:
+    """Ask the sheet's Apps Script to do something: email a sign-in code, ask the admin, update Users."""
+    if not _webhook():
+        return False
+    try:
+        r = httpx.post(_webhook(), json={"secret": _secret(), **body}, timeout=30, follow_redirects=True)
         return r.status_code == 200 and r.json().get("ok") is True
     except Exception:
         return False

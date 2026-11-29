@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 const LEVEL = {
   urgent: { label: "Do now", dot: "bg-red-500", card: "border-red-200 bg-red-50/60", icon: AlertTriangle, text: "text-red-700" },
   action: { label: "Today", dot: "bg-amber-500", card: "border-amber-200 bg-amber-50/50", icon: BellRing, text: "text-amber-800" },
-  info: { label: "Good to know", dot: "bg-teal-500", card: "border-teal-200 bg-teal-50/50", icon: Info, text: "text-teal-800" },
+  info: { label: "Good to know", dot: "bg-indigo-500", card: "border-indigo-200 bg-indigo-50/50", icon: Info, text: "text-indigo-800" },
 } as const
 
 const SEEN_KEY = "hatuacare.seenAlerts"

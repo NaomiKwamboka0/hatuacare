@@ -10,15 +10,15 @@ import os
 from datetime import date as _date
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import time
 from datetime import date as _d
 
-from . import alerts as alerts_mod, jarvis, sheet_views, store
+from . import alerts as alerts_mod, auth, jarvis, sheet_views, store
 from .extract import extract
 from .reports import capacity, daily_bed_return, sbar_handover
 from .supplies import extract_supplies, load_catalogue, stock_status, to_rows, waste_summary
@@ -50,6 +50,80 @@ SHEET_URL = os.environ.get(
     "HATUA_SHEET_URL",
     "https://docs.google.com/spreadsheets/d/14GtRP6fJD1zoI8F5Q1l8C848re3KuyqFECK5wtj7Ou0",
 )
+
+
+# ------------------------------------------------------------------ sign-in
+OPEN = ("/api/auth/", "/api/status")
+COOKIE = "hc_session"
+
+
+def _auth_on() -> bool:
+    return os.environ.get("HATUA_AUTH", "on") != "off"
+
+
+@app.middleware("http")
+async def require_sign_in(request: Request, call_next):
+    path = request.url.path
+    if _auth_on() and path.startswith("/api/") and not path.startswith(OPEN):
+        if not auth.read_session(request.cookies.get(COOKIE, "")):
+            return JSONResponse({"detail": "Please sign in"}, status_code=401)
+    return await call_next(request)
+
+
+class PhoneIn(BaseModel):
+    phone: str
+
+
+class CodeIn(BaseModel):
+    phone: str
+    code: str
+
+
+@app.post("/api/auth/request")
+def auth_request(body: PhoneIn):
+    return auth.request_code(body.phone)
+
+
+@app.post("/api/auth/verify")
+def auth_verify(body: CodeIn, response: Response):
+    res = auth.verify(body.phone, body.code)
+    if res.get("ok"):
+        response.set_cookie(COOKIE, res.pop("session"), max_age=auth.SESSION_TTL, httponly=True, samesite="lax",
+                            secure=os.environ.get("HATUA_HTTPS") == "1")
+    return res
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    if not _auth_on():
+        return {"signed_in": True, "name": "Demo", "role": "", "auth": False}
+    s = auth.read_session(request.cookies.get(COOKIE, ""))
+    return {"signed_in": bool(s), **(s or {}), "auth": True}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(response: Response):
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
+
+
+@app.get("/api/auth/state")
+def auth_state(phone: str):
+    return {"status": auth.status(phone)}
+
+
+@app.get("/api/auth/decide", response_class=HTMLResponse)
+def auth_decide(token: str, choice: str):
+    row = auth.decide_local(token, choice)
+    if not row:
+        title, text = "This link has already been used", "Each Yes / No link works once."
+    elif choice == "yes":
+        title, text = f"{row.get('Name')} can sign in again", "They can ask for a new code now."
+    else:
+        title, text = f"{row.get('Name')} stays blocked", "Nothing changes."
+    return (f"<meta name=viewport content='width=device-width,initial-scale=1'><div style='font-family:Arial;"
+            f"max-width:420px;margin:60px auto;padding:28px;border:1px solid #e4e4ee;border-radius:14px'>"
+            f"<b style='color:#3730A3'>HatuaCare</b><h2>{title}</h2><p style='color:#555'>{text}</p></div>")
 
 
 @app.get("/")

@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 from hatuacare.sheet_schema import ITEM_COLS, PATIENT_COLS, SUPPLY_COLS  # noqa: E402
 
 F = "Arial"
-TEAL = "0F766E"
+TEAL = "3730A3"  # HatuaCare indigo (kept the old name so the rest of the script is unchanged)
 HEAD = Font(name=F, bold=True, color="FFFFFF", size=11)
 HEAD_FILL = PatternFill("solid", fgColor=TEAL)
 BODY = Font(name=F, size=11)
@@ -248,7 +248,7 @@ sk.conditional_formatting.add(rng, FormulaRule(formula=['ISNUMBER(SEARCH("Order"
                                                fill=PatternFill("solid", fgColor="FFF1DB"),
                                                font=Font(color="9A3412", bold=True)))
 sk.conditional_formatting.add(rng, FormulaRule(formula=['ISNUMBER(SEARCH("Too much",$F2))'],
-                                               fill=PatternFill("solid", fgColor="E6F4F2"),
+                                               fill=PatternFill("solid", fgColor="EEF0FF"),
                                                font=Font(color=TEAL, bold=True)))
 sk.cell(row=last_stock + 2, column=1,
         value="Add a line for each ward and item you track. Days left uses the last 14 days of use.").font = NOTE
@@ -292,7 +292,19 @@ for i, (label, formula, fmt, hint) in enumerate(cards):
     sm.cell(row=r + 1, column=2, value=hint).font = NOTE
 widths(sm, [52, 80])
 
-order = ["Start", "Summary", "Stock", "Patients", "Supplies", "Items", "Sources"]
+# ------------------------------------------------------------------ Users (who can sign in)
+us = wb.create_sheet("Users")
+header(us, ["Name", "Phone", "Email", "Role", "Status", "Code by", "Blocked at", "Decided", "Token"])
+for c, v in enumerate(["Admin", "", "ateidiana@gmail.com", "Admin", "Active", "Email"], 1):
+    us.cell(row=2, column=c, value=v).font = BODY
+for c in (2, 3):
+    us.cell(row=2, column=c).fill = EDIT
+us.cell(row=4, column=1, value="Add one row per nurse. Phone like +254712345678. Code by: Email (free) or SMS. "
+        "Status: Active or Blocked. HatuaCare fills the last three columns.").font = NOTE
+us.column_dimensions["I"].hidden = True
+widths(us, [18, 16, 26, 12, 10, 10, 17, 22, 10])
+
+order = ["Start", "Summary", "Stock", "Patients", "Supplies", "Items", "Sources", "Users"]
 wb._sheets = [wb[n] for n in order]
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "HatuaCare_Ward_Sheet.xlsx")
 out.parent.mkdir(parents=True, exist_ok=True)

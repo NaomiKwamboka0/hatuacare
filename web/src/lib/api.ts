@@ -29,6 +29,10 @@ export interface WardReturn {
 }
 
 async function json<T>(r: Response): Promise<T> {
+  if (r.status === 401) {  // the 12-hour shift session ended: back to sign-in
+    window.location.reload()
+    throw new Error("Please sign in")
+  }
   if (!r.ok) throw new Error(await r.text())
   return r.json() as Promise<T>
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
-import { Activity, ClipboardList, Mic, Sheet, Wifi, WifiOff } from "lucide-react"
+import { Activity, ClipboardList, LogOut, Mic, Sheet, Wifi, WifiOff } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -9,8 +9,19 @@ import { NotificationBar, NotificationBell, NotificationPanel, useAlerts } from 
 import { RecordPanel } from "@/panels/record"
 import { HandoverPanel } from "@/panels/handover"
 import { SheetPanel } from "@/panels/sheet"
+import { SignIn } from "@/panels/sign-in"
 
 export default function App() {
+  const [me, setMe] = useState<{ signed_in: boolean; name?: string; auth?: boolean } | null>(null)
+  useEffect(() => {
+    fetch("/api/auth/me").then((r) => r.json()).then(setMe).catch(() => setMe({ signed_in: false }))
+  }, [])
+  if (!me) return null
+  if (!me.signed_in) return <><SignIn onSignedIn={(name) => setMe({ signed_in: true, name, auth: true })} /><Toaster position="top-center" richColors /></>
+  return <Workspace me={me} onSignOut={async () => { await fetch("/api/auth/logout", { method: "POST" }); setMe({ signed_in: false }) }} />
+}
+
+function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; onSignOut: () => void }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [tab, setTab] = useState("record")
   const [panel, setPanel] = useState(false)
@@ -56,6 +67,15 @@ export default function App() {
               {status?.sheet_connected ? <Wifi /> : <WifiOff />}
               {status?.sheet_connected ? "Sheet live" : "Saving on device"}
             </Badge>
+            {me.auth && (
+              <button onClick={onSignOut} title="Sign out"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm hover:bg-muted">
+                <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
+                  {(me.name || "?").slice(0, 1).toUpperCase()}
+                </span>
+                <LogOut className="size-3.5 text-muted-foreground" />
+              </button>
+            )}
             <NotificationBell count={alerts.filter((a) => a.level !== "info").length} urgent={urgent} onClick={() => setPanel(true)} />
           </div>
         </div>

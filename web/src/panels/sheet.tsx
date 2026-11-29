@@ -23,8 +23,8 @@ function matches(value: Cell, rule: string) {
 function todoClass(v: string) {
   if (v.startsWith("Out")) return "bg-red-50 text-red-700 ring-red-200"
   if (v.startsWith("Order")) return "bg-amber-50 text-amber-800 ring-amber-200"
-  if (v.startsWith("Too much")) return "bg-teal-50 text-teal-800 ring-teal-200"
-  if (v === "OK") return "bg-emerald-50 text-emerald-700 ring-emerald-200"
+  if (v.startsWith("Too much")) return "bg-indigo-50 text-indigo-700 ring-indigo-200"
+  if (v === "OK") return "bg-slate-100 text-slate-700 ring-slate-200"
   return ""
 }
 
@@ -274,7 +274,7 @@ function Row({ n, row, cols, onGoto }: {
 
 function SummaryGrid({ cards, onOpen }: { cards: SummaryCard[]; onOpen: (c: SummaryCard) => void }) {
   const tone = (t?: string) =>
-    t === "bad" ? "border-red-200 bg-red-50/60" : t === "warn" ? "border-amber-200 bg-amber-50/60" : t === "good" ? "border-teal-200 bg-teal-50/60" : "bg-background"
+    t === "bad" ? "border-red-200 bg-red-50/60" : t === "warn" ? "border-amber-200 bg-amber-50/60" : t === "good" ? "border-indigo-200 bg-indigo-50/60" : "bg-background"
   return (
     <div className="grid gap-3 p-4 sm:grid-cols-2">
       {cards.map((c) => (

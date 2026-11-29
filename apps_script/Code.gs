@@ -1,27 +1,32 @@
 /**
- * HatuaCare: the ward's Google Sheet is the database.
+ * HatuaCare: the ward's Google Sheet is the database, the postman and the doorman.
  *
  * Setup, once (5 minutes):
  * 1. In the sheet: Extensions → Apps Script. Paste this file. Save.
- * 2. Project Settings: time zone (GMT+03:00) Nairobi. Script properties: add HATUA_SECRET = any long random text.
+ * 2. Project Settings: time zone (GMT+03:00) Nairobi. Script properties:
+ *      HATUA_SECRET = any long random text (give the same text to HatuaCare)
+ *      ADMIN_EMAIL  = ateidiana@gmail.com  (who decides on blocked users)
+ *      TEAM_EMAILS  = in-charge@…, matron@…  (optional: urgent alerts are emailed here)
+ * 2b. Run setup() once (pick it in the toolbar, press Run). It makes the Users tab with you as admin.
+ *     Put your phone number in it, and add a row for each nurse who should sign in.
  * 3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the /exec link.
- * 3b. Optional: add TEAM_EMAILS = in-charge@…, matron@… (comma separated). Urgent alerts are emailed to them.
+ *    Google asks you to allow "send email as you" once. That's for the codes and alerts.
  * 4. Give the link and the secret to whoever runs HatuaCare (HATUA_SHEET_WEBHOOK, HATUA_SHEET_SECRET).
  *
- * HatuaCare adds rows to "Patients", "Supplies" and (when the in-charge adds an item in the app) "Items". Columns are matched by name,
- * so you can move them around. Don't rename them.
+ * HatuaCare adds rows to Patients, Supplies, Items and Alerts, reads Users, and asks this script to
+ * email sign-in codes and to ask the admin about blocked users. Columns are matched by name.
  */
 const WRITABLE = ['Patients', 'Supplies', 'Items', 'Alerts'];
-const READABLE = ['Patients', 'Supplies', 'Items'];
+const READABLE = ['Patients', 'Supplies', 'Items', 'Users'];
 const DATE_COLS = { 'Time': 'yyyy-mm-dd hh:mm', 'Expiry date': 'yyyy-mm-dd' };
+const INK = '#3730A3';   // HatuaCare indigo
 
-function ok_(s) {
-  const secret = PropertiesService.getScriptProperties().getProperty('HATUA_SECRET');
-  return secret && s === secret;
-}
+function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
+function ok_(s) { const secret = prop_('HATUA_SECRET'); return secret && s === secret; }
 
 function doGet(e) {
   const p = e.parameter || {};
+  if (p.action === 'decide') return decide_(p.token, p.choice);   // admin clicked Yes / No in the email
   if (!ok_(p.secret)) return json_({ ok: false, error: 'bad secret' });
   if (p.tab === '_meta') {  // tab ids, so the app can link to a tab or a row
     return json_({ ok: true, tabs: SpreadsheetApp.getActiveSpreadsheet().getSheets()
@@ -36,7 +41,8 @@ function doGet(e) {
   v.slice(1).forEach((r, i) => {
     if (!r.some(x => x !== '')) return;
     const o = Object.fromEntries(head.map((h, j) => [h, r[j]]));
-    o._row = i + 2;  // sheet row number
+    if (p.tab === 'Users') delete o.Token;   // the unblock token never leaves the sheet
+    o._row = i + 2;
     rows.push(o);
   });
   return json_({ ok: true, rows: rows });
@@ -45,6 +51,9 @@ function doGet(e) {
 function doPost(e) {
   const body = JSON.parse(e.postData.contents);
   if (!ok_(body.secret)) return json_({ ok: false, error: 'bad secret' });
+  if (body.action === 'send_code') return json_(sendCode_(body));
+  if (body.action === 'ask_admin') return json_(askAdmin_(body));
+  if (body.action === 'set_user') return json_(setUser_(body.phone, body.status, body.token));
   if (WRITABLE.indexOf(body.tab) < 0) return json_({ ok: false, error: 'tab is read-only' });
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(body.tab);
@@ -75,9 +84,129 @@ function doPost(e) {
   }
 }
 
+/* ---------------------------------------------------------------- sign-in */
+
+/** Run once from the editor: makes the Users tab with the admin as the first user. */
+function setup() {
+  const sh = usersSheet_();
+  if (sh.getLastRow() < 2) {
+    sh.appendRow(['Admin', '', prop_('ADMIN_EMAIL') || 'ateidiana@gmail.com', 'Admin', 'Active', 'Email', '', '', '']);
+  }
+  sh.getRange('B:B').setNumberFormat('@');   // keep phone numbers as text (+2547…)
+}
+
+function card_(title, inner) {
+  return '<div style="font-family:Arial,sans-serif;background:#f5f5fa;padding:24px">' +
+    '<div style="max-width:440px;margin:auto;background:#fff;border-radius:14px;padding:28px;border:1px solid #e4e4ee">' +
+    '<div style="font-weight:bold;color:' + INK + ';font-size:15px;margin-bottom:14px">HatuaCare</div>' +
+    '<div style="font-size:19px;font-weight:bold;color:#1d1d2b;margin-bottom:10px">' + title + '</div>' +
+    inner + '</div></div>';
+}
+
+function sendCode_(b) {
+  const code = String(b.code).replace(/\D/g, '');
+  MailApp.sendEmail({
+    to: b.email,
+    subject: 'Your HatuaCare code: ' + code,
+    body: 'Your HatuaCare sign-in code is ' + code + '. It works once and expires in 60 seconds. Don\'t share it.',
+    htmlBody: card_('Your sign-in code',
+      '<p style="color:#555;margin:0 0 16px">Hi ' + (b.name || '') + ', type this in HatuaCare. It works once and expires in <b>60 seconds</b>.</p>' +
+      '<div style="font-size:34px;letter-spacing:10px;font-weight:bold;color:' + INK + ';background:#eef0ff;border-radius:10px;padding:14px;text-align:center">' + code + '</div>' +
+      '<p style="color:#888;font-size:12px;margin-top:16px">Didn\'t ask for this? Ignore it. Nobody can sign in without the code.</p>'),
+  });
+  return { ok: true };
+}
+
+function usersSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('Users');
+  if (!sh) {
+    sh = ss.insertSheet('Users');
+    sh.appendRow(['Name', 'Phone', 'Email', 'Role', 'Status', 'Code by', 'Blocked at', 'Decided', 'Token']);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function digits_(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.length === 10 && d[0] === '0') d = '254' + d.slice(1);
+  if (d.length === 9) d = '254' + d;
+  return d;
+}
+
+function setUser_(phone, status, token) {
+  const sh = usersSheet_();
+  const v = sh.getDataRange().getValues();
+  const h = v[0];
+  const c = n => h.indexOf(n) + 1;
+  for (let i = 1; i < v.length; i++) {
+    if (digits_(v[i][c('Phone') - 1]) === digits_(phone)) {
+      sh.getRange(i + 1, c('Status')).setValue(status);
+      sh.getRange(i + 1, c('Token')).setValue(token || '');
+      if (status === 'Blocked') sh.getRange(i + 1, c('Blocked at')).setValue(new Date());
+      return { ok: true };
+    }
+  }
+  return { ok: false, error: 'no such user' };
+}
+
+function askAdmin_(b) {
+  setUser_(b.phone, 'Blocked', b.token);
+  const admin = prop_('ADMIN_EMAIL') || b.admin;
+  const url = ScriptApp.getService().getUrl();
+  const btn = (label, choice, bg, fg) =>
+    '<a href="' + url + '?action=decide&choice=' + choice + '&token=' + encodeURIComponent(b.token) + '" ' +
+    'style="display:inline-block;padding:12px 22px;border-radius:10px;font-weight:bold;text-decoration:none;margin-right:8px;background:' + bg + ';color:' + fg + '">' + label + '</a>';
+  MailApp.sendEmail({
+    to: admin,
+    subject: 'HatuaCare: unblock ' + (b.name || b.phone) + '?',
+    body: (b.name || b.phone) + ' typed a wrong code three times at ' + b.at + ' and is blocked.\n\n' +
+          'Yes, unblock: ' + url + '?action=decide&choice=yes&token=' + b.token + '\n' +
+          'No, keep blocked: ' + url + '?action=decide&choice=no&token=' + b.token,
+    htmlBody: card_('Unblock ' + (b.name || 'this person') + '?',
+      '<p style="color:#555;margin:0 0 6px"><b>' + (b.name || '') + '</b> ' + (b.role ? '(' + b.role + ') ' : '') +
+      'typed a wrong code three times and is now blocked.</p>' +
+      '<p style="color:#888;font-size:13px;margin:0 0 20px">Phone ' + b.phone + ' · ' + b.at + '</p>' +
+      btn('Yes, let them back in', 'yes', INK, '#ffffff') + btn('No, keep blocked', 'no', '#f1f1f6', '#1d1d2b') +
+      '<p style="color:#888;font-size:12px;margin-top:20px">If this wasn\'t them, choose No and check who has their phone.</p>'),
+  });
+  return { ok: true };
+}
+
+function decide_(token, choice) {
+  const sh = usersSheet_();
+  const v = sh.getDataRange().getValues();
+  const h = v[0];
+  const c = n => h.indexOf(n);
+  for (let i = 1; i < v.length; i++) {
+    if (token && v[i][c('Token')] === token) {
+      const yes = choice === 'yes';
+      sh.getRange(i + 1, c('Status') + 1).setValue(yes ? 'Active' : 'Blocked');
+      sh.getRange(i + 1, c('Decided') + 1).setValue((yes ? 'Unblocked ' : 'Kept blocked ') + Utilities.formatDate(new Date(), 'Africa/Nairobi', 'd MMM, HH:mm'));
+      sh.getRange(i + 1, c('Token') + 1).setValue('');
+      const name = v[i][c('Name')];
+      if (yes && v[i][c('Email')]) {
+        MailApp.sendEmail({ to: v[i][c('Email')], subject: 'You can sign in to HatuaCare again',
+          htmlBody: card_('You\'re unblocked', '<p style="color:#555">The admin has let you back in. Ask for a new code and sign in.</p>') });
+      }
+      return page_(yes ? name + ' can sign in again' : name + ' stays blocked',
+        yes ? 'They\'ve been emailed. They can ask for a new code now.' : 'Nothing changes. You can unblock them later in the Users tab by setting Status to Active.');
+    }
+  }
+  return page_('This link has already been used', 'Each Yes / No link works once. Check the Users tab to see the current status.');
+}
+
+function page_(title, text) {
+  return HtmlService.createHtmlOutput(card_(title, '<p style="color:#555">' + text + '</p>'))
+    .setTitle('HatuaCare').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* ---------------------------------------------------------------- alerts */
+
 /** Urgent alerts also go to the team by email (TEAM_EMAILS script property). */
 function emailTeam_(rows, cols) {
-  const to = PropertiesService.getScriptProperties().getProperty('TEAM_EMAILS');
+  const to = prop_('TEAM_EMAILS');
   if (!to) return;
   const col = n => cols.indexOf(n);
   rows.forEach(r => {

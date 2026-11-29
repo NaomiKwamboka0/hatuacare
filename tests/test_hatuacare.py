@@ -68,6 +68,7 @@ def test_server_flow(tmp_path, monkeypatch):
     pytest.importorskip("fastapi")
     monkeypatch.setenv("HATUA_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("HATUA_SHEET_WEBHOOK", raising=False)
+    monkeypatch.setenv("HATUA_AUTH", "off")
     import importlib
     import hatuacare.store as store
     importlib.reload(store)

@@ -32,6 +32,24 @@ burnout. 5 of 7 said they would rather speak and approve than write.
 | **Handover** | One SBAR card per bed from the latest approved note, flagged patients first. |
 | **Ward sheet** | The Google Sheet inside the app, with the same tabs at the bottom: Summary, Stock, Patients, Supplies, Items, Sources. Each tab has a "What is this?" note in plain words, search, filters, sortable columns and **Add row** (Supplies, Items). Tap a Summary number to see the rows behind it. Each row links back to where it came from: its row in Google Sheets, or the nurse's own words. |
 
+### Signing in
+
+Only staff listed in the sheet's **Users** tab can open HatuaCare.
+
+1. Type your phone number. HatuaCare sends a 6-digit code. It works once and expires after **60 seconds**.
+2. Type the code. A session lasts one 12-hour shift.
+3. Three wrong codes in a row and you're blocked. The admin (ateidiana@gmail.com) gets an email with two buttons:
+   **Yes, let them back in** or **No, keep blocked**. Yes sets the Users row back to Active, emails the nurse, and
+   their sign-in screen opens again by itself.
+
+**What it costs:** sending the code by **email is free** (Google Apps Script, about 100 emails a day on a free Gmail
+account). Sending it **by SMS** uses Africa's Talking: free in their sandbox for testing, paid per message once
+live. Set `Code by` to Email or SMS for each person in the Users tab. For SMS, set `AT_USERNAME`, `AT_API_KEY` and
+optionally `AT_SENDER_ID`.
+
+On a demo laptop with no sheet linked, start the server with `HATUA_DEMO_PHONE=07XXXXXXXX`. The code then shows in
+the server window, and the admin's Yes/No links are printed there too.
+
 ### Alerts: who should do what, now
 
 A bell in the header and a red bar under it show what needs doing. Tap it for the list. Each alert says what to
@@ -157,6 +175,10 @@ pytest -q
 | `HATUA_SHEET_SECRET` | – | Shared secret checked by the script |
 | `HATUA_FACILITY` | – | Facility and ward label written on each row |
 | `HATUA_DATA_DIR` | `~/.hatuacare` | Device copy and offline queue |
+| `HATUA_ADMIN_EMAIL` | `ateidiana@gmail.com` | Who decides on blocked users |
+| `HATUA_DEMO_PHONE` | – | Demo laptop only: the phone number that can sign in without a sheet |
+| `HATUA_SESSION_KEY` | auto | Secret that signs sessions and codes (made on first run if unset) |
+| `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | – | Africa's Talking, for codes by SMS |
 
 ## Safety and privacy
 
