@@ -36,7 +36,9 @@ STOCK_COLUMNS = [
     "recorded_at", "approved_by_role", "facility", "ward", "item_id", "item", "event", "qty",
     "unit", "batch_expiry", "transcript",
 ]
-TABLES = {"Ward_Notes": NOTE_COLUMNS, "Stock_Ledger": STOCK_COLUMNS}
+ITEM_COLUMNS = ["item_id", "item", "unit", "aliases", "lead_time_days", "unit_cost_ksh", "unit_weight_kg",
+                "waste_stream"]
+TABLES = {"Ward_Notes": NOTE_COLUMNS, "Stock_Ledger": STOCK_COLUMNS, "Stock_Items": ITEM_COLUMNS}
 COLUMNS = NOTE_COLUMNS  # backwards compatible name
 
 
@@ -103,9 +105,36 @@ def read_sheet(tab: str) -> list[dict] | None:
         r = httpx.get(_webhook(), params={"secret": _secret(), "tab": TAB.get(tab, tab)}, timeout=30,
                       follow_redirects=True)
         data = r.json()
-        return [from_sheet(tab, row) for row in data["rows"]] if data.get("ok") else None
+        if not data.get("ok"):
+            return None
+        out = []
+        for row in data["rows"]:
+            rec = from_sheet(tab, row)
+            rec["_row"] = row.get("_row")  # the row number in the Google Sheet, for "where did this come from"
+            out.append(rec)
+        return out
     except Exception:
         return None
+
+
+_META: dict = {}
+
+
+def sheet_tabs() -> dict:
+    """{tab name: gid} from the Google Sheet, so the app can link straight to a tab or a row."""
+    if not _webhook():
+        return {}
+    if _META.get("tabs"):
+        return _META["tabs"]
+    try:
+        r = httpx.get(_webhook(), params={"secret": _secret(), "tab": "_meta"}, timeout=20, follow_redirects=True)
+        data = r.json()
+        if data.get("ok"):
+            _META["tabs"] = {t["name"]: t["gid"] for t in data.get("tabs", [])}
+            return _META["tabs"]
+    except Exception:
+        pass
+    return {}
 
 
 def read(tab: str) -> list[dict]:

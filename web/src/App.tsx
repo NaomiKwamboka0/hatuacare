@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
-import { Activity, BedDouble, ClipboardList, ExternalLink, Mic, Package, Wifi, WifiOff } from "lucide-react"
+import { Activity, ClipboardList, Mic, Sheet, Wifi, WifiOff } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api, type Status } from "@/lib/api"
 import { RecordPanel } from "@/panels/record"
 import { HandoverPanel } from "@/panels/handover"
-import { BedReturnPanel } from "@/panels/bed-return"
-import { WardOpsPanel } from "@/panels/ward-ops"
+import { SheetPanel } from "@/panels/sheet"
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null)
@@ -23,7 +22,7 @@ export default function App() {
   return (
     <div className="min-h-svh">
       <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+        <div className={`mx-auto flex flex-wrap ${tab === "sheet" ? "max-w-6xl" : "max-w-3xl"} items-center justify-between gap-3 px-4 py-4`}>
           <div className="flex items-center gap-3">
             <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Activity className="size-5" />
@@ -45,20 +44,17 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className={`mx-auto px-4 py-6 ${tab === "sheet" ? "max-w-6xl" : "max-w-3xl"}`}>
         <Tabs value={tab} onValueChange={setTab} className="gap-6">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="record">
               <Mic /> Record
             </TabsTrigger>
             <TabsTrigger value="handover">
               <ClipboardList /> Handover
             </TabsTrigger>
-            <TabsTrigger value="ward">
-              <Package /> Ward
-            </TabsTrigger>
-            <TabsTrigger value="dbr">
-              <BedDouble /> Beds
+            <TabsTrigger value="sheet">
+              <Sheet /> Ward sheet
             </TabsTrigger>
           </TabsList>
           <TabsContent value="record">
@@ -67,24 +63,11 @@ export default function App() {
           <TabsContent value="handover">
             <HandoverPanel active={tab === "handover"} />
           </TabsContent>
-          <TabsContent value="ward">
-            <WardOpsPanel active={tab === "ward"} />
-          </TabsContent>
-          <TabsContent value="dbr">
-            <BedReturnPanel active={tab === "dbr"} />
+          <TabsContent value="sheet">
+            {tab === "sheet" && <SheetPanel />}
           </TabsContent>
         </Tabs>
 
-        {status?.sheet_url && (
-          <a
-            className="mt-8 flex items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-            href={status.sheet_url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open the ward database (Google Sheet) <ExternalLink className="size-3.5" />
-          </a>
-        )}
       </main>
       <Toaster position="top-center" richColors />
     </div>

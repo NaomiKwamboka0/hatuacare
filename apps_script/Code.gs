@@ -7,10 +7,10 @@
  * 3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the /exec link.
  * 4. Give the link and the secret to whoever runs HatuaCare (HATUA_SHEET_WEBHOOK, HATUA_SHEET_SECRET).
  *
- * HatuaCare adds rows to "Patients" and "Supplies" and reads "Items". Columns are matched by name,
+ * HatuaCare adds rows to "Patients", "Supplies" and (when the in-charge adds an item in the app) "Items". Columns are matched by name,
  * so you can move them around. Don't rename them.
  */
-const WRITABLE = ['Patients', 'Supplies'];
+const WRITABLE = ['Patients', 'Supplies', 'Items'];
 const READABLE = ['Patients', 'Supplies', 'Items'];
 const DATE_COLS = { 'Time': 'yyyy-mm-dd hh:mm', 'Expiry date': 'yyyy-mm-dd' };
 
@@ -22,13 +22,22 @@ function ok_(s) {
 function doGet(e) {
   const p = e.parameter || {};
   if (!ok_(p.secret)) return json_({ ok: false, error: 'bad secret' });
+  if (p.tab === '_meta') {  // tab ids, so the app can link to a tab or a row
+    return json_({ ok: true, tabs: SpreadsheetApp.getActiveSpreadsheet().getSheets()
+      .map(s => ({ name: s.getName(), gid: s.getSheetId() })) });
+  }
   if (READABLE.indexOf(p.tab) < 0) return json_({ ok: false, error: 'unknown tab' });
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(p.tab);
   if (!sh || sh.getLastRow() < 2) return json_({ ok: true, rows: [] });
   const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
   const head = v[0];
-  const rows = v.slice(1).filter(r => r.some(x => x !== ''))
-    .map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+  const rows = [];
+  v.slice(1).forEach((r, i) => {
+    if (!r.some(x => x !== '')) return;
+    const o = Object.fromEntries(head.map((h, j) => [h, r[j]]));
+    o._row = i + 2;  // sheet row number
+    rows.push(o);
+  });
   return json_({ ok: true, rows: rows });
 }
 

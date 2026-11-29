@@ -113,3 +113,41 @@ export const ops = {
   waste: (days = 30) => fetch(`/api/waste?days=${days}`).then((r) => json<Waste>(r)),
   capacity: () => fetch("/api/capacity").then((r) => json<Capacity>(r)),
 }
+
+export type SheetTab = "Summary" | "Stock" | "Patients" | "Supplies" | "Items" | "Sources"
+export type Cell = string | number | null | undefined
+export type SheetRow = Record<string, Cell | { tab: SheetTab; filters: Record<string, string> }> & {
+  _link?: string
+  _source?: string
+  _goto?: { tab: SheetTab; filters: Record<string, string> }
+}
+export interface SummaryCard {
+  key: string
+  label: string
+  value: string | number
+  hint: string
+  tone?: "bad" | "warn" | "good" | ""
+  goto: { tab: SheetTab; filters: Record<string, string> }
+}
+export interface SheetView {
+  tab: SheetTab
+  what: string
+  breakdown: { term: string; means: string }[]
+  sheet_link: string
+  can_add: boolean
+  filters: string[]
+  connected: boolean
+  columns: string[]
+  rows: SheetRow[]
+  cards?: SummaryCard[]
+}
+
+export const sheet = {
+  view: (tab: SheetTab) => fetch(`/api/sheet/${tab}`).then((r) => json<SheetView>(r)),
+  add: (tab: SheetTab, row: Record<string, string>) =>
+    fetch(`/api/sheet/${tab}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(row),
+    }).then((r) => json<{ sent?: number; queued?: number }>(r)),
+}

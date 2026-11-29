@@ -50,6 +50,11 @@ def to_sheet(table: str, r: dict) -> dict:
         return {"Time": r.get("recorded_at", ""), "Ward": _v(r.get("ward")), "Item": _v(r.get("item")),
                 "What happened": SUPPLY_EVENT.get(r.get("event"), r.get("event")), "Qty": r.get("qty"),
                 "Expiry date": _v(r.get("batch_expiry")), "What was said": _v(r.get("transcript"))}
+    if table == "Stock_Items":
+        return {"Item": _v(r.get("item")), "Unit": _v(r.get("unit")), "Price (KSh)": r.get("unit_cost_ksh"),
+                "Days to deliver": r.get("lead_time_days"), "Weight per unit (kg)": r.get("unit_weight_kg"),
+                "Waste type": _v(r.get("waste_stream")),
+                "Other names": ", ".join(a for a in str(r.get("aliases", "")).split("|") if a)}
     raise ValueError(table)
 
 

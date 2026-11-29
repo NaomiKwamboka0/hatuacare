@@ -30,8 +30,7 @@ burnout. 5 of 7 said they would rather speak and approve than write.
 |---|---|
 | **Record** | Tap, speak, stop. OpenJarvis turns speech into text. HatuaCare pulls out bed, IP number, BP, pulse, temperature, breathing rate, SpO2, pain, blood sugar, urine, fetal heart, cervix, contractions and medication given. It works out a NEWS early-warning score and flags danger signs (severe BP, abnormal fetal heart, low SpO2, numbers that look misheard). The nurse edits and approves. |
 | **Handover** | One SBAR card per bed from the latest approved note, flagged patients first. |
-| **Ward** | **Beds** blocked by patients ready to go home, and bed-hours lost. **Supplies**: on hand, days left, *order now*, *stock-out*, *overstocked: do not order*, transfers between wards, and batches that will expire before use. **Waste and carbon**: money lost, kg of waste by stream, kg CO₂e. |
-| **Beds** | Daily Bed Return: admissions, discharges, transfers, deaths and occupied beds per ward, counted from approved notes. |
+| **Ward sheet** | The Google Sheet inside the app, with the same tabs at the bottom: Summary, Stock, Patients, Supplies, Items, Sources. Each tab has a "What is this?" note in plain words, search, filters, sortable columns and **Add row** (Supplies, Items). Tap a Summary number to see the rows behind it. Each row links back to where it came from: its row in Google Sheets, or the nurse's own words. |
 
 Supplies are spoken too: *"tumetumia glavu 8, sindano 3 na dripu set 2"*, *"oxytocin 3 zimeexpire"*,
 *"received 100 paracetamol, expires March 2027"*. HatuaCare understands use, receive, count, expire and waste in
@@ -46,6 +45,9 @@ English and Kiswahili, and the nurse approves the lines before they are saved.
 | **Patients** | HatuaCare, after the nurse approves | Time · Ward · Bed · IP No. · What happened · BP · Pulse · Temp · SpO2 · Other readings · Warning · Medicine · Note |
 | **Supplies** | HatuaCare, after the nurse approves | Time · Ward · Item · What happened (Used, Received, Counted, Expired, Wasted) · Qty · Expiry date |
 | **Items** | ward in-charge, once | Item · Unit · Price · Days to deliver · Weight · Waste type · Other names |
+| **Sources** | fixed | Every source behind a number or rule, with a link: our nurse survey, the 10Alytics brief, NEWS2, the carbon study, Kenya's Data Protection Act |
+
+The **Start** tab explains each tab in plain words, and each tab name there is a link that opens it.
 
 Nobody types into Patients or Supplies. One rule runs the stock: keep a buffer as long as the delivery time, and
 anything over 60 days of stock is too much. Make your own copy with

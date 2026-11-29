@@ -18,7 +18,7 @@ from pydantic import BaseModel
 import time
 from datetime import date as _d
 
-from . import jarvis, store
+from . import jarvis, sheet_views, store
 from .extract import extract
 from .reports import capacity, daily_bed_return, sbar_handover
 from .supplies import extract_supplies, load_catalogue, stock_status, to_rows, waste_summary
@@ -27,10 +27,16 @@ _CAT = {"at": 0.0, "items": None}
 
 
 def catalogue():
-    """Stock_Items tab from the sheet (cached 5 min), else the built-in list."""
+    """Items tab from the sheet (cached 5 min), else the built-in list plus items added on this device."""
     if _CAT["items"] is None or time.time() - _CAT["at"] > 300:
         rows = store.read_sheet("Stock_Items")
-        _CAT["items"] = load_catalogue(rows) if rows else load_catalogue()
+        if rows:
+            _CAT["items"] = load_catalogue(rows)
+        else:
+            base = load_catalogue()
+            names = {c.item.lower() for c in base}
+            extra = [r for r in store._read_local("Stock_Items") if r.get("item", "").lower() not in names]
+            _CAT["items"] = base + (load_catalogue(extra) if extra else [])
         _CAT["at"] = time.time()
     return _CAT["items"]
 
@@ -42,7 +48,7 @@ app = FastAPI(title="HatuaCare", version="0.1.0")
 STATIC = Path(__file__).parent / "static"
 SHEET_URL = os.environ.get(
     "HATUA_SHEET_URL",
-    "https://docs.google.com/spreadsheets/d/1EzKTt8tHWr2fUsuAmXiPqs-M8r6GIgFlngbYbbP7TkE",
+    "https://docs.google.com/spreadsheets/d/14GtRP6fJD1zoI8F5Q1l8C848re3KuyqFECK5wtj7Ou0",
 )
 
 
@@ -175,6 +181,28 @@ def waste(days: int = 30):
 @app.get("/api/capacity")
 def api_capacity():
     return capacity(store.read("Ward_Notes"))
+
+
+@app.get("/api/sheet")
+def sheet_index():
+    return {"tabs": sheet_views.SHEET_ORDER, "sheet_url": SHEET_URL, "connected": bool(store.sheet_tabs())}
+
+
+@app.get("/api/sheet/{tab}")
+def sheet_tab(tab: str):
+    if tab not in sheet_views.SHEET_ORDER:
+        raise HTTPException(404, "No such tab")
+    return sheet_views.view(tab, catalogue(), SHEET_URL)
+
+
+@app.post("/api/sheet/{tab}")
+def sheet_add(tab: str, body: dict):
+    try:
+        res = sheet_views.add_row(tab, body, catalogue)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    _CAT["items"] = None  # a new item shows at once
+    return {"saved_on_device": True, **res}
 
 
 @app.get("/api/handover")

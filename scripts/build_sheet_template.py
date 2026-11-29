@@ -61,21 +61,47 @@ def widths(ws, w):
 
 wb = Workbook()
 
-# ------------------------------------------------------------------ Start
+# ------------------------------------------------------------------ Start (clickable tab guide)
+from hatuacare.sheet_views import ABOUT, SOURCES  # noqa: E402
+from openpyxl.worksheet.hyperlink import Hyperlink  # noqa: E402
+
 st = wb.active
 st.title = "Start"
-for i, (t, f) in enumerate([
-    ("HatuaCare ward sheet", TITLE),
-    ("Nurses speak. HatuaCare writes here only after the nurse approves.", BODY),
-    ("Summary: the numbers that matter.   Stock: what to order, and what NOT to order.", BODY),
-    ("Patients and Supplies fill themselves. Please don't type in them.", BODY),
-    ("Items: the ward in-charge fills the yellow cells once (price, days to deliver).", BODY),
-    ("The rows dated 16–29 Nov 2026 are made-up examples. Delete them before real use. No patient names, ever.",
-     Font(name=F, size=11, bold=True, color="B42318")),
-], 1):
-    st.cell(row=i, column=1, value=t).font = f
-    st.row_dimensions[i].height = 22
-widths(st, [110])
+st["A1"] = "HatuaCare ward sheet"
+st["A1"].font = TITLE
+st["A2"] = "Nurses speak. HatuaCare writes here only after the nurse approves. Click a tab name to open it."
+st["A2"].font = BODY
+st["A3"] = "The rows dated 16 to 29 Nov 2026 are made-up examples. Delete them before real use. No patient names, ever."
+st["A3"].font = Font(name=F, size=11, bold=True, color="B42318")
+r = 5
+for tab in ["Summary", "Stock", "Patients", "Supplies", "Items", "Sources"]:
+    c = st.cell(row=r, column=1, value=f"{tab}  →")
+    c.hyperlink = Hyperlink(ref=c.coordinate, location=f"'{tab}'!A1", display=tab)
+    c.font = Font(name=F, size=13, bold=True, color=TEAL, underline="single")
+    st.cell(row=r, column=2, value=ABOUT[tab]["what"]).font = BODY
+    st.cell(row=r, column=2).alignment = Alignment(wrap_text=True, vertical="top")
+    st.cell(row=r, column=1).alignment = Alignment(vertical="top")
+    r += 1
+    for term, means in ABOUT[tab]["breakdown"]:
+        st.cell(row=r, column=2, value=f"{term}: {means}").font = NOTE
+        st.cell(row=r, column=2).alignment = Alignment(wrap_text=True)
+        r += 1
+    r += 1
+widths(st, [16, 110])
+
+# ------------------------------------------------------------------ Sources
+so = wb.create_sheet("Sources")
+header(so, ["Source", "Used for", "Notes", "Link"])
+for i, src in enumerate(SOURCES, 2):
+    so.cell(row=i, column=1, value=src["Source"]).font = BODY
+    so.cell(row=i, column=2, value=src["Used for"]).font = BODY
+    so.cell(row=i, column=3, value=src["Notes"]).font = BODY
+    if src["Link"]:
+        cell = so.cell(row=i, column=4, value=f'=HYPERLINK("{src["Link"]}","Open")')
+        cell.font = Font(name=F, color=TEAL, underline="single")
+    for c in range(1, 4):
+        so.cell(row=i, column=c).alignment = Alignment(wrap_text=True, vertical="top")
+widths(so, [44, 46, 50, 10])
 
 # ------------------------------------------------------------------ Items
 it = wb.create_sheet("Items")
@@ -266,7 +292,8 @@ for i, (label, formula, fmt, hint) in enumerate(cards):
     sm.cell(row=r + 1, column=2, value=hint).font = NOTE
 widths(sm, [52, 80])
 
-wb.move_sheet("Items", offset=len(wb.sheetnames) - 1 - wb.sheetnames.index("Items"))
+order = ["Start", "Summary", "Stock", "Patients", "Supplies", "Items", "Sources"]
+wb._sheets = [wb[n] for n in order]
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "HatuaCare_Ward_Sheet.xlsx")
 out.parent.mkdir(parents=True, exist_ok=True)
 wb.save(out)
