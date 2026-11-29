@@ -7,7 +7,8 @@
  *      HATUA_SECRET = any long random text (give the same text to HatuaCare)
  *      ADMIN_EMAIL  = ateidiana@gmail.com  (who decides on blocked users)
  *      TEAM_EMAILS  = in-charge@…, matron@…  (optional: urgent alerts are emailed here)
- * 2b. Run setup() once (pick it in the toolbar, press Run). It makes the Users tab with you as admin.
+ * 2b. Run setup() once (pick it in the toolbar, press Run). It makes the Users tab with you as admin,
+ *     and makes HATUA_SECRET for you if it isn't there yet (the log shows it). Then run selfTest().
  *     Add a row for each nurse who should sign in: name and email (phone only if you want SMS codes).
  * 3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the /exec link.
  *    Google asks you to allow "send email as you" once. That's for the codes and alerts.
@@ -24,8 +25,14 @@ const INK = '#3730A3';   // HatuaCare indigo
 function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
 function ok_(s) { const secret = prop_('HATUA_SECRET'); return secret && s === secret; }
 
+// doGet and doPost answer the web app link. Pressing Run on them in the editor gives them no request,
+// so they explain that instead of failing. To check the script from the editor, run selfTest().
+const NOT_FROM_EDITOR = 'doGet and doPost run when the web app link is opened, not from the Run button. ' +
+  'In the editor, run setup() and then selfTest() instead.';
+
 function doGet(e) {
-  const p = e.parameter || {};
+  if (!e || !e.parameter) { Logger.log(NOT_FROM_EDITOR); return json_({ ok: false, error: NOT_FROM_EDITOR }); }
+  const p = e.parameter;
   if (p.action === 'decide') return decide_(p.token, p.choice);   // admin clicked Yes / No in the email
   if (!ok_(p.secret)) return json_({ ok: false, error: 'bad secret' });
   if (p.tab === '_meta') {  // tab ids, so the app can link to a tab or a row
@@ -49,7 +56,9 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  const body = JSON.parse(e.postData.contents);
+  if (!e || !e.postData) { Logger.log(NOT_FROM_EDITOR); return json_({ ok: false, error: NOT_FROM_EDITOR }); }
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'the request was not JSON' }); }
   if (!ok_(body.secret)) return json_({ ok: false, error: 'bad secret' });
   if (body.action === 'send_code') return json_(sendCode_(body));
   if (body.action === 'ask_admin') return json_(askAdmin_(body));
@@ -86,13 +95,64 @@ function doPost(e) {
 
 /* ---------------------------------------------------------------- sign-in */
 
-/** Run once from the editor: makes the Users tab with the admin as the first user. */
+/** Run once from the editor: settings, the Users tab with the admin as the first user, and the tabs HatuaCare writes to. */
 function setup() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('ADMIN_EMAIL')) props.setProperty('ADMIN_EMAIL', Session.getEffectiveUser().getEmail() || 'ateidiana@gmail.com');
+  let made = false;
+  if (!props.getProperty('HATUA_SECRET')) {
+    props.setProperty('HATUA_SECRET', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+    made = true;
+  }
   const sh = usersSheet_();
   if (sh.getLastRow() < 2) {
-    sh.appendRow(['Admin', '', prop_('ADMIN_EMAIL') || 'ateidiana@gmail.com', 'Admin', 'Active', 'Email', '', '', '']);   // signs in with this email
+    sh.appendRow(['Admin', '', prop_('ADMIN_EMAIL'), 'Admin', 'Active', 'Email', '', '', '']);   // signs in with this email
   }
   sh.getRange('B:B').setNumberFormat('@');   // keep phone numbers as text (+2547…)
+  Logger.log('Admin: ' + prop_('ADMIN_EMAIL'));
+  Logger.log((made ? 'Made a new HATUA_SECRET. ' : 'HATUA_SECRET was already set. ') +
+    'Copy it from Project Settings → Script properties into Netlify as HATUA_SHEET_SECRET. Never paste it in a chat or a public file.');
+  Logger.log('Next: run selfTest(), then Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone).');
+}
+
+/** Run from the editor to check the script without the app. It reads every tab, checks the secret,
+ *  and writes one test row to Alerts, then deletes it. Nothing else in the sheet changes. */
+function selfTest() {
+  const results = [];
+  const check = (name, pass, detail) => { results.push((pass ? 'PASS  ' : 'FAIL  ') + name + (detail ? ': ' + detail : '')); };
+  const secret = prop_('HATUA_SECRET');
+  check('HATUA_SECRET is set', !!secret, secret ? '' : 'run setup() first');
+  check('ADMIN_EMAIL is set', !!prop_('ADMIN_EMAIL'), prop_('ADMIN_EMAIL') || 'run setup() first');
+  const read = (params) => JSON.parse(doGet({ parameter: params }).getContent());
+  check('Run button explains itself', JSON.parse(doGet().getContent()).ok === false);
+  check('Wrong secret is refused', read({ secret: 'wrong', tab: 'Patients' }).error === 'bad secret');
+  if (secret) {
+    const meta = read({ secret: secret, tab: '_meta' });
+    check('Tab list', meta.ok, (meta.tabs || []).map(t => t.name).join(', '));
+    READABLE.forEach(tab => {
+      const r = read({ secret: secret, tab: tab });
+      check('Read ' + tab, r.ok, r.ok ? r.rows.length + ' rows' : r.error);
+    });
+    const users = read({ secret: secret, tab: 'Users' });
+    check('Users never show the unblock token', users.ok && users.rows.every(u => !('Token' in u)));
+    const post = (body) => JSON.parse(doPost({ postData: { contents: JSON.stringify(body) } }).getContent());
+    check('Write with wrong secret is refused', post({ secret: 'wrong', tab: 'Alerts', columns: ['Time'], rows: [['x']] }).ok === false);
+    check('Users tab cannot be written by the app', post({ secret: secret, tab: 'Users', columns: ['Name'], rows: [['x']] }).ok === false);
+    const cols = ['Time', 'Level', 'Alert', 'Who', 'What to do', 'Why'];
+    const w = post({ secret: secret, tab: 'Alerts', columns: cols,
+      rows: [[Utilities.formatDate(new Date(), 'Africa/Nairobi', 'yyyy-MM-dd HH:mm'), 'info', 'selfTest row, deleted straight away', '', '', '']] });
+    check('Write a row to Alerts', w.ok === true, w.ok ? 'row ' + w.first : (w.error || ''));
+    if (w.ok && w.first) {
+      const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Alerts');
+      const text = sh.getRange(w.first, cols.indexOf('Alert') + 1).getValue();
+      check('The row landed under the right heading', text === 'selfTest row, deleted straight away');
+      if (text === 'selfTest row, deleted straight away') sh.deleteRow(w.first);
+    }
+  }
+  const failed = results.filter(r => r.indexOf('FAIL') === 0).length;
+  results.push(failed ? failed + ' check(s) failed.' : 'All checks passed. Deploy the web app next.');
+  Logger.log(results.join('\n'));
+  return results;
 }
 
 function card_(title, inner) {
