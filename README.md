@@ -1,6 +1,10 @@
 # HatuaCare
 
-**Speak the Kardex. Check it. Save it.**
+**Speak the Kardex. Check it. Save it. Google Sheets is the database.**
+
+> **10Alytics Health Track question:** *How can healthcare providers increase patient capacity and improve the
+> availability of essential medical supplies while reducing resource wastage, unnecessary procurement, and the
+> environmental impact of healthcare operations?* Our answer, part by part: [docs/challenge_answer.md](docs/challenge_answer.md).
 
 HatuaCare lets a Kenyan nurse or midwife say a patient note out loud, in English, Kiswahili or a mix, and get a clean
 Kardex entry back in seconds. She checks every number, fixes anything misheard, and approves. Only then is it saved,
@@ -26,7 +30,26 @@ burnout. 5 of 7 said they would rather speak and approve than write.
 |---|---|
 | **Record** | Tap, speak, stop. OpenJarvis turns speech into text. HatuaCare pulls out bed, IP number, BP, pulse, temperature, breathing rate, SpO2, pain, blood sugar, urine, fetal heart, cervix, contractions and medication given. It works out a NEWS early-warning score and flags danger signs (severe BP, abnormal fetal heart, low SpO2, numbers that look misheard). The nurse edits and approves. |
 | **Handover** | One SBAR card per bed from the latest approved note, flagged patients first. |
-| **Bed return** | Admissions, discharges, transfers, deaths and occupied beds per ward for the day, counted from approved notes. |
+| **Ward** | **Beds** blocked by patients ready to go home, and bed-hours lost. **Supplies**: on hand, days left, *order now*, *stock-out*, *overstocked: do not order*, transfers between wards, and batches that will expire before use. **Waste and carbon**: money lost, kg of waste by stream, kg CO₂e. |
+| **Beds** | Daily Bed Return: admissions, discharges, transfers, deaths and occupied beds per ward, counted from approved notes. |
+
+Supplies are spoken too: *"tumetumia glavu 8, sindano 3 na dripu set 2"*, *"oxytocin 3 zimeexpire"*,
+*"received 100 paracetamol, expires March 2027"*. HatuaCare understands use, receive, count, expire and waste in
+English and Kiswahili, and the nurse approves the lines before they are saved.
+
+### Google Sheets as the database
+
+| Tab | Written by | What it holds |
+|---|---|---|
+| `Ward_Notes` | HatuaCare | Approved patient notes and bed events |
+| `Stock_Ledger` | HatuaCare | Approved supply events |
+| `Stock_Items` | Ward in-charge | Items, lead time, buffer, overstock limit, price, weight, waste stream |
+| `Stock_Dashboard` | Formulas | On hand, days left, action, suggested order, money tied up, expiring batches |
+| `Waste_Carbon` | Formulas | Money lost, kg of waste, kg CO₂e |
+| `Capacity` | Formulas | Admissions, discharges, patients still waiting to go home |
+
+Make your own copy with `python scripts/build_sheet_template.py HatuaCare_Ward_Database.xlsx`, upload it to
+Google Drive, and open it as a Google Sheet. It comes with fictional example data so you can see it working.
 
 Jarvis can do the same by voice alone: *"Jarvis, chart bed 4: BP 150 over 100, pulse 112, temp 38.6."* Jarvis reads the
 entry and any warning back, waits for *"approve"* / *"ndio"*, then saves.
@@ -83,9 +106,9 @@ Add more components with `npx shadcn@latest add <name>`. For 21st.dev components
 
 ### Send approved notes to the Google Sheet
 
-1. Open the HATUA MAPPINGS sheet → **Extensions → Apps Script**, and paste [`apps_script/Code.gs`](apps_script/Code.gs).
-2. Under **Project Settings → Script properties**, add `HATUA_SECRET` with a long random value.
-3. **Deploy → New deployment → Web app**, execute as you, access *Anyone*. Copy the `/exec` URL.
+1. Open the ward database sheet → **Extensions → Apps Script**, and paste [`apps_script/Code.gs`](apps_script/Code.gs).
+2. Under **Project Settings → Script properties**, add `HATUA_SECRET` with a long random value. Set the time zone to Nairobi.
+3. Run `setup()` once, then **Deploy → New deployment → Web app**, execute as you, access *Anyone*. Copy the `/exec` URL.
 4. Set the variables and restart:
 
 ```bash
@@ -93,7 +116,8 @@ export HATUA_SHEET_WEBHOOK="https://script.google.com/macros/s/…/exec"
 export HATUA_SHEET_SECRET="the same secret"
 ```
 
-Each approval adds a row to the `HatuaCare_Ward_Notes` tab, so the in-charge can watch notes arrive. With no network,
+Each approval adds rows to `Ward_Notes` and `Stock_Ledger`, so the in-charge can watch them arrive. HatuaCare also
+reads the sheet back (`Stock_Items`, the ledgers), so the sheet is the single source of truth. With no network,
 rows wait in `~/.hatuacare/queue.jsonl` and go out with the next approval, or with `POST /api/sync`.
 
 ### Use it from Jarvis

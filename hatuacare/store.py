@@ -1,9 +1,15 @@
-"""Where approved notes go.
+"""Google Sheets is the database.
 
-1. Always: a local CSV on the device (works with no data bundle).
-2. When HATUA_SHEET_WEBHOOK is set: the Google Sheet, through the Apps Script
-   in apps_script/Code.gs. Rows that fail to send stay queued and are retried
-   on the next approval or on /api/sync.
+Each tab is a table:
+
+    Ward_Notes    one row per approved patient note (vitals, events)
+    Stock_Ledger  one row per approved supply event (use, receive, count, expire, waste)
+    Stock_Items   the ward's item list: lead time, cost, weight, waste stream (set up once)
+
+HatuaCare talks to the sheet through the Apps Script in apps_script/Code.gs
+(HATUA_SHEET_WEBHOOK). Every approved row is also kept in a CSV on the device,
+so the ward keeps working with no bundle; queued rows go up on the next save
+or on /api/sync. Without a webhook the device CSVs are the database.
 """
 
 from __future__ import annotations
@@ -16,71 +22,124 @@ from pathlib import Path
 import httpx
 
 DATA_DIR = Path(os.environ.get("HATUA_DATA_DIR", Path.home() / ".hatuacare"))
-LOCAL_CSV = DATA_DIR / "ward_notes.csv"
-QUEUE = DATA_DIR / "queue.jsonl"
 
-COLUMNS = [
+NOTE_COLUMNS = [
     "recorded_at", "approved_by_role", "facility", "ward", "bed", "patient_ref", "event",
     "temp_c", "bp_systolic", "bp_diastolic", "pulse_bpm", "resp_rate", "spo2_pct",
     "pain_score", "blood_sugar_mmol", "weight_kg", "urine_ml", "fetal_heart_bpm",
     "cervix_cm", "contractions_per_10min", "alert", "news_score", "flags",
     "medications", "notes", "transcript",
 ]
+STOCK_COLUMNS = [
+    "recorded_at", "approved_by_role", "facility", "ward", "item_id", "item", "event", "qty",
+    "unit", "batch_expiry", "transcript",
+]
+TABLES = {"Ward_Notes": NOTE_COLUMNS, "Stock_Ledger": STOCK_COLUMNS}
+COLUMNS = NOTE_COLUMNS  # backwards compatible name
 
 
 def _webhook() -> str:
     return os.environ.get("HATUA_SHEET_WEBHOOK", "")
 
 
-def _clean(row: dict) -> dict:
-    return {c: ("" if row.get(c) is None else row.get(c)) for c in COLUMNS}
+def _secret() -> str:
+    return os.environ.get("HATUA_SHEET_SECRET", "")
 
 
-def save_local(row: dict) -> None:
+def _csv(tab: str) -> Path:
+    return DATA_DIR / f"{tab.lower()}.csv"
+
+
+def _queue(tab: str) -> Path:
+    return DATA_DIR / f"{tab.lower()}.queue.jsonl"
+
+
+def _clean(row: dict, cols: list[str]) -> dict:
+    return {c: ("" if row.get(c) is None else row.get(c)) for c in cols}
+
+
+def _append_local(tab: str, rows: list[dict]) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    new = not LOCAL_CSV.exists()
-    with LOCAL_CSV.open("a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=COLUMNS)
+    cols = TABLES[tab]
+    path = _csv(tab)
+    new = not path.exists()
+    with path.open("a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
         if new:
             w.writeheader()
-        w.writerow(_clean(row))
+        for r in rows:
+            w.writerow(_clean(r, cols))
 
 
-def read_local() -> list[dict]:
-    if not LOCAL_CSV.exists():
+def _read_local(tab: str) -> list[dict]:
+    path = _csv(tab)
+    if not path.exists():
         return []
-    with LOCAL_CSV.open(encoding="utf-8") as f:
+    with path.open(encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
-def _send(rows: list[dict]) -> bool:
-    url = _webhook()
-    if not url:
+def _post(tab: str, rows: list[dict]) -> bool:
+    if not _webhook():
         return False
-    body = {"secret": os.environ.get("HATUA_SHEET_SECRET", ""), "columns": COLUMNS,
-            "rows": [[_clean(r)[c] for c in COLUMNS] for r in rows]}
+    cols = TABLES[tab]
+    body = {"secret": _secret(), "tab": tab, "columns": cols,
+            "rows": [[_clean(r, cols)[c] for c in cols] for r in rows]}
     try:
-        r = httpx.post(url, json=body, timeout=30, follow_redirects=True)
+        r = httpx.post(_webhook(), json=body, timeout=30, follow_redirects=True)
         return r.status_code == 200 and r.json().get("ok") is True
     except Exception:
         return False
 
 
-def sync() -> dict:
-    """Send queued rows to the sheet. Returns counts."""
-    if not QUEUE.exists():
-        return {"sent": 0, "queued": 0}
-    rows = [json.loads(l) for l in QUEUE.read_text(encoding="utf-8").splitlines() if l.strip()]
-    if rows and _send(rows):
-        QUEUE.unlink()
-        return {"sent": len(rows), "queued": 0}
-    return {"sent": 0, "queued": len(rows)}
+def read_sheet(tab: str) -> list[dict] | None:
+    """Rows of a tab from Google Sheets, or None when offline / not set up."""
+    if not _webhook():
+        return None
+    try:
+        r = httpx.get(_webhook(), params={"secret": _secret(), "tab": tab}, timeout=30, follow_redirects=True)
+        data = r.json()
+        return data["rows"] if data.get("ok") else None
+    except Exception:
+        return None
 
 
-def approve(row: dict) -> dict:
-    save_local(row)
+def read(tab: str) -> list[dict]:
+    """The sheet is the source of truth when reachable; otherwise this device's copy."""
+    rows = read_sheet(tab)
+    return rows if rows is not None else _read_local(tab)
+
+
+def sync(tab: str | None = None) -> dict:
+    sent = queued = 0
+    for t in [tab] if tab else list(TABLES):
+        q = _queue(t)
+        if not q.exists():
+            continue
+        rows = [json.loads(l) for l in q.read_text(encoding="utf-8").splitlines() if l.strip()]
+        if rows and _post(t, rows):
+            q.unlink()
+            sent += len(rows)
+        else:
+            queued += len(rows)
+    return {"sent": sent, "queued": queued}
+
+
+def save(tab: str, rows: list[dict]) -> dict:
+    _append_local(tab, rows)
     if not _webhook():
         return {"sent": 0, "queued": 0, "sheet": "not configured"}
-    with QUEUE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(_clean(row)) + "\n")
-    return sync()
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with _queue(tab).open("a", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(_clean(r, TABLES[tab])) + "\n")
+    return sync(tab)
+
+
+# --- the names the rest of the app already uses
+def approve(row: dict) -> dict:
+    return save("Ward_Notes", [row])
+
+
+def read_local() -> list[dict]:
+    return read("Ward_Notes")

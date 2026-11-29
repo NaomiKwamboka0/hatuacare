@@ -97,3 +97,50 @@ def sbar_handover(rows: Iterable[dict]) -> list[dict]:
         })
     cards.sort(key=lambda c: (c["situation"] == "Stable on last check", c["ward"], c["bed"]))
     return cards
+
+
+def _when(s) -> "datetime":
+    from datetime import datetime
+    return datetime.fromisoformat(str(s)[:16])
+
+
+def capacity(rows: Iterable[dict], *, now=None) -> dict:
+    """Where beds are going.
+
+    - Length of stay: admission note to discharge note, per patient (IP number, else bed).
+    - Delayed discharge: a patient marked "ready for discharge" (or waiting for the bill)
+      who is still in a bed. Every hour they wait is a bed another patient cannot use.
+    """
+    from datetime import datetime
+
+    now = now or datetime.now()
+    per: dict[str, dict] = defaultdict(dict)
+    for r in sorted(rows, key=lambda r: str(r.get("recorded_at", ""))):
+        key = f"{r.get('ward', '')}|{r.get('patient_ref') or r.get('bed') or ''}"
+        ev = r.get("event")
+        if ev in ("admission", "ready_for_discharge", "discharge", "transfer", "death"):
+            per[key].setdefault(ev, r.get("recorded_at"))
+            per[key]["bed"] = r.get("bed") or r.get("patient_ref") or "?"
+            per[key]["ward"] = r.get("ward", "")
+
+    stays, delays, waiting = [], [], []
+    for p in per.values():
+        end = p.get("discharge") or p.get("transfer") or p.get("death")
+        if p.get("admission") and end:
+            stays.append((_when(end) - _when(p["admission"])).total_seconds() / 86400)
+        if p.get("ready_for_discharge"):
+            ready = _when(p["ready_for_discharge"])
+            if end:
+                delays.append(max(0.0, (_when(end) - ready).total_seconds() / 3600))
+            else:
+                hours = max(0.0, (now - ready).total_seconds() / 3600)
+                waiting.append({"ward": p["ward"], "bed": p["bed"], "waiting_hours": round(hours, 1)})
+    waiting.sort(key=lambda w: -w["waiting_hours"])
+    return {
+        "avg_length_of_stay_days": round(sum(stays) / len(stays), 1) if stays else None,
+        "discharges_measured": len(stays),
+        "avg_discharge_delay_hours": round(sum(delays) / len(delays), 1) if delays else None,
+        "beds_blocked_now": len(waiting),
+        "bed_hours_lost_now": round(sum(w["waiting_hours"] for w in waiting), 1),
+        "waiting": waiting,
+    }

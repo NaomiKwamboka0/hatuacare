@@ -15,15 +15,34 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import time
+from datetime import date as _d
+
 from . import jarvis, store
 from .extract import extract
-from .reports import daily_bed_return, sbar_handover
+from .reports import capacity, daily_bed_return, sbar_handover
+from .supplies import extract_supplies, load_catalogue, stock_status, to_rows, waste_summary
+
+_CAT = {"at": 0.0, "items": None}
+
+
+def catalogue():
+    """Stock_Items tab from the sheet (cached 5 min), else the built-in list."""
+    if _CAT["items"] is None or time.time() - _CAT["at"] > 300:
+        rows = store.read_sheet("Stock_Items")
+        _CAT["items"] = load_catalogue(rows) if rows else load_catalogue()
+        _CAT["at"] = time.time()
+    return _CAT["items"]
+
+
+VITALS = ("bed", "patient_ref", "temp_c", "bp_systolic", "pulse_bpm", "resp_rate", "spo2_pct",
+          "fetal_heart_bpm", "cervix_cm", "pain_score", "blood_sugar_mmol", "urine_ml")
 
 app = FastAPI(title="HatuaCare", version="0.1.0")
 STATIC = Path(__file__).parent / "static"
 SHEET_URL = os.environ.get(
     "HATUA_SHEET_URL",
-    "https://docs.google.com/spreadsheets/d/15yVDZaXtvjU1MWX5hfNlICNwzsSmY7K4yf0bSNGvdKU",
+    "https://docs.google.com/spreadsheets/d/1G8am2mv9SYOWh9ALbQ6RQms29_8T-rgVMVqTq38NTtE",
 )
 
 
@@ -80,6 +99,10 @@ def api_extract(body: ExtractIn):
                 entry.medications = [str(m)[:80] for m in meds][:10]
     row = entry.to_row()
     row["facility"] = os.environ.get("HATUA_FACILITY", "")
+    supplies = to_rows(extract_supplies(body.transcript, catalogue(), ward=body.ward))
+    is_note = any(row.get(k) not in (None, "") for k in VITALS) or row["event"] != "observation"
+    row["is_patient_note"] = is_note or not supplies
+    row["supplies"] = supplies
     return row
 
 
@@ -93,8 +116,28 @@ def api_approve(body: ApproveIn):
     row = dict(body.row)
     if not row.get("transcript"):
         raise HTTPException(400, "Nothing to save")
-    row["approved_by_role"] = body.approved_by_role
-    return {"saved_on_device": True, **store.approve(row)}
+    supplies = [dict(s) for s in (row.pop("supplies", None) or []) if s.get("qty") not in (None, "", 0, "0")]
+    is_note = row.pop("is_patient_note", True)
+    result = {"saved_on_device": True, "sent": 0, "queued": 0}
+    facility = os.environ.get("HATUA_FACILITY", "")
+    if is_note:
+        row["approved_by_role"] = body.approved_by_role
+        r = store.save("Ward_Notes", [row])
+        result["sent"] += r.get("sent", 0)
+        result["queued"] += r.get("queued", 0)
+    if supplies:
+        for s in supplies:
+            try:
+                s["qty"] = float(s["qty"]) if float(s["qty"]) % 1 else int(float(s["qty"]))
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"Quantity for {s.get('item')} is not a number")
+            s.update(approved_by_role=body.approved_by_role, facility=facility,
+                     ward=s.get("ward") or row.get("ward", ""))
+        r = store.save("Stock_Ledger", supplies)
+        result["sent"] += r.get("sent", 0)
+        result["queued"] += r.get("queued", 0)
+    result["stock_rows"] = len(supplies)
+    return result
 
 
 @app.post("/api/sync")
@@ -111,6 +154,27 @@ def notes():
 def dbr(day: str = "", beds_total: int = 0):
     return daily_bed_return(store.read_local(), date=day or _date.today().isoformat(),
                             beds_total=beds_total or None)
+
+
+@app.get("/api/items")
+def items():
+    return [c.__dict__ for c in catalogue()]
+
+
+@app.get("/api/stock")
+def stock():
+    return stock_status(store.read("Stock_Ledger"), catalogue())
+
+
+@app.get("/api/waste")
+def waste(days: int = 30):
+    since = _d.fromordinal(_d.today().toordinal() - days) if days else None
+    return waste_summary(store.read("Stock_Ledger"), catalogue(), since=since)
+
+
+@app.get("/api/capacity")
+def api_capacity():
+    return capacity(store.read("Ward_Notes"))
 
 
 @app.get("/api/handover")

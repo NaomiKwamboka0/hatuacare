@@ -28,7 +28,7 @@ class NursingEntry:
     ward: str = ""
     bed: str = ""
     patient_ref: str = ""  # hospital / IP number only, never a name
-    event: str = "observation"  # admission, discharge, transfer, death, observation
+    event: str = "observation"  # admission, ready_for_discharge, discharge, transfer, death, observation
     temp_c: Optional[float] = None
     bp_systolic: Optional[int] = None
     bp_diastolic: Optional[int] = None
@@ -83,6 +83,8 @@ WARD = re.compile(r"(?:ward|wodi)\s+([a-z0-9]+(?: ward)?)", re.I)
 REF = re.compile(r"(?:ip|in-?patient|hospital|file|op)\s*(?:number|no\.?|namba)?\s*([a-z]{0,3}\d{3,})", re.I)
 
 EVENTS = {
+    "ready_for_discharge": r"\b(?:ready for discharge|fit for discharge|cleared for discharge|awaiting (?:the )?bill|"
+                           r"waiting for (?:the )?bill|tayari kuruhusiwa|anasubiri bili|amekwama kwa bili)\b",
     "death": r"\b(?:died|passed away|deceased|amefariki|amekufa)\b",
     "discharge": r"\b(?:discharged|discharge home|ameruhusiwa|amerudi nyumbani)\b",
     "transfer": r"\b(?:transferred|transfer(?:red)? to|referred to|amehamishwa|amepelekwa)\b",

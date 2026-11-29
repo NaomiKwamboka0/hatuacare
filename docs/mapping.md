@@ -1,7 +1,6 @@
 # HatuaCare mapping: survey → feature → sheet column
 
-This mapping is also in the `HatuaCare_Mapping` tab of the HATUA MAPPINGS sheet. Approved notes land in the
-`HatuaCare_Ward_Notes` tab, one column per field below.
+Approved notes land in the `Ward_Notes` tab of the ward database sheet, one column per field below. Supplies land in `Stock_Ledger`.
 
 | Survey question | What nurses said | HatuaCare feature | Sheet columns |
 |---|---|---|---|

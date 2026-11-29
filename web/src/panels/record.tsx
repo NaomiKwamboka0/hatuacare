@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { toast } from "sonner"
-import { AlertTriangle, Check, HeartPulse, Sparkles, X } from "lucide-react"
+import { AlertTriangle, Check, HeartPulse, Package, Sparkles, X } from "lucide-react"
 
 import AI_Voice from "@/components/kokonutui/ai-voice"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useVoice } from "@/hooks/use-voice"
-import { api, type Row } from "@/lib/api"
+import { api, type Row, type SupplyEvent } from "@/lib/api"
 
 const GROUPS: { title: string; fields: [string, string][] }[] = [
   { title: "Patient", fields: [["bed", "Bed / Kitanda"], ["patient_ref", "IP / hospital no."], ["event", "Event"]] },
@@ -109,7 +109,7 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
     try {
       const res = await api.approve({ ...row, ward: ward || row.ward })
       toast.success(
-        res.sent ? "Saved and sent to the sheet" : res.queued ? `Saved. ${res.queued} note(s) waiting for network` : "Saved on this device",
+        res.sent ? `Saved to the Google Sheet (${res.sent} row${res.sent > 1 ? "s" : ""})` : res.queued ? `Saved. ${res.queued} row(s) waiting for network` : "Saved on this device",
       )
       setRow(null)
       setTranscript("")
@@ -118,6 +118,19 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
     } finally {
       setBusy("")
     }
+  }
+
+  const supplies = (row?.supplies as unknown as SupplyEvent[] | undefined) ?? []
+  const isNote = row?.is_patient_note !== false
+  const setSupply = (i: number, k: keyof SupplyEvent, v: string) =>
+    setRow((r) => {
+      if (!r) return r
+      const list = [...((r.supplies as unknown as SupplyEvent[]) ?? [])]
+      list[i] = { ...list[i], [k]: v }
+      return { ...r, supplies: list as unknown as Row[string] }
+    })
+  const EVENT_LABEL: Record<string, string> = {
+    use: "Used", receive: "Received", count: "Counted", expire: "Expired", waste: "Wasted",
   }
 
   const flags = row?.flags ? String(row.flags).split("; ") : []
@@ -129,7 +142,7 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
         <CardHeader>
           <CardTitle>Speak the note</CardTitle>
           <CardDescription>
-            Say the bed, then the vitals. Use the IP number, never the patient's name.
+            Say the bed and vitals, or the supplies: "tumetumia glavu 8, oxytocin 2 zimeexpire". Use the IP number, never a name.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -203,7 +216,7 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
               </Alert>
             ))}
 
-            {GROUPS.map((g) => (
+            {isNote && GROUPS.map((g) => (
               <div key={g.title} className="space-y-3">
                 <h3 className="text-sm font-medium text-muted-foreground">{g.title}</h3>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -224,12 +237,34 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
               </div>
             ))}
 
-            <Separator />
-            <div className="grid gap-2">
+            {supplies.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+                  <Package className="size-4" /> Supplies → Stock_Ledger
+                </h3>
+                {supplies.map((sp, i) => (
+                  <div key={`${sp.item_id}-${i}`} className="grid grid-cols-[1fr_5.5rem_6.5rem] items-center gap-2 rounded-lg border p-2">
+                    <div>
+                      <p className="text-sm font-medium">{sp.item}</p>
+                      {sp.batch_expiry && <p className="text-xs text-muted-foreground">expires {sp.batch_expiry}</p>}
+                    </div>
+                    <Badge variant={sp.event === "expire" || sp.event === "waste" ? "destructive" : "secondary"} className="justify-self-start">
+                      {EVENT_LABEL[sp.event] ?? sp.event}
+                    </Badge>
+                    <Input aria-label={`${sp.item} quantity`} inputMode="numeric" value={String(sp.qty)}
+                      onChange={(e) => setSupply(i, "qty", e.target.value)} />
+                  </div>
+                ))}
+                <p className="text-xs text-muted-foreground">Set a quantity to 0 to leave that line out.</p>
+              </div>
+            )}
+
+            {isNote && <Separator />}
+            {isNote && <div className="grid gap-2">
               <Label htmlFor="meds">Medication given</Label>
               <Input id="meds" value={String(row.medications ?? "")} onChange={(e) => set("medications", e.target.value)} />
-            </div>
-            <div className="grid gap-2">
+            </div>}
+            {isNote && <div className="grid gap-2">
               <Label htmlFor="notes">Kardex note</Label>
               <Textarea
                 id="notes"
@@ -237,7 +272,7 @@ export function RecordPanel({ voiceReady }: { voiceReady: boolean }) {
                 value={String(row.notes || row.transcript || "")}
                 onChange={(e) => set("notes", e.target.value)}
               />
-            </div>
+            </div>}
           </CardContent>
           <CardFooter className="gap-2">
             <Button onClick={approve} disabled={busy === "save"}>

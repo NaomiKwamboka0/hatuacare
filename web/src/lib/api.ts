@@ -1,4 +1,4 @@
-export type Row = Record<string, string | number | boolean | null>
+export type Row = Record<string, string | number | boolean | null | unknown[]>
 
 export interface Status {
   openjarvis_url: string
@@ -60,4 +60,56 @@ export const api = {
     fetch(`/api/dbr?${new URLSearchParams({ day, beds_total: String(beds || 0) })}`).then((r) =>
       json<{ date: string; wards: Record<string, WardReturn> }>(r),
     ),
+}
+
+export interface StockRow {
+  ward: string
+  item_id: string
+  item: string
+  unit: string
+  on_hand: number
+  daily_use: number
+  days_of_cover: number | null
+  action: string
+  suggested_order: number
+  excess_units: number
+  excess_value_ksh: number
+  expiry_risk_units: number
+  expiry_risk_ksh: number
+  transfer?: string
+}
+
+export interface Waste {
+  lost_ksh: number
+  lost_units: Record<string, number>
+  waste_kg: Record<string, number>
+  kg_co2e: number
+  avoidable_kg: number
+  avoidable_kg_co2e: number
+  factor_note: string
+}
+
+export interface Capacity {
+  avg_length_of_stay_days: number | null
+  discharges_measured: number
+  avg_discharge_delay_hours: number | null
+  beds_blocked_now: number
+  bed_hours_lost_now: number
+  waiting: { ward: string; bed: string; waiting_hours: number }[]
+}
+
+export interface SupplyEvent {
+  item_id: string
+  item: string
+  event: string
+  qty: number | string
+  unit: string
+  batch_expiry: string
+  ward: string
+}
+
+export const ops = {
+  stock: () => fetch("/api/stock").then((r) => json<StockRow[]>(r)),
+  waste: (days = 30) => fetch(`/api/waste?days=${days}`).then((r) => json<Waste>(r)),
+  capacity: () => fetch("/api/capacity").then((r) => json<Capacity>(r)),
 }

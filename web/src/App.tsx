@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
-import { Activity, BedDouble, ClipboardList, ExternalLink, Mic, Wifi, WifiOff } from "lucide-react"
+import { Activity, BedDouble, ClipboardList, ExternalLink, Mic, Package, Wifi, WifiOff } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -8,6 +8,7 @@ import { api, type Status } from "@/lib/api"
 import { RecordPanel } from "@/panels/record"
 import { HandoverPanel } from "@/panels/handover"
 import { BedReturnPanel } from "@/panels/bed-return"
+import { WardOpsPanel } from "@/panels/ward-ops"
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null)
@@ -46,15 +47,18 @@ export default function App() {
 
       <main className="mx-auto max-w-3xl px-4 py-6">
         <Tabs value={tab} onValueChange={setTab} className="gap-6">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="record">
               <Mic /> Record
             </TabsTrigger>
             <TabsTrigger value="handover">
               <ClipboardList /> Handover
             </TabsTrigger>
+            <TabsTrigger value="ward">
+              <Package /> Ward
+            </TabsTrigger>
             <TabsTrigger value="dbr">
-              <BedDouble /> Bed return
+              <BedDouble /> Beds
             </TabsTrigger>
           </TabsList>
           <TabsContent value="record">
@@ -62,6 +66,9 @@ export default function App() {
           </TabsContent>
           <TabsContent value="handover">
             <HandoverPanel active={tab === "handover"} />
+          </TabsContent>
+          <TabsContent value="ward">
+            <WardOpsPanel active={tab === "ward"} />
           </TabsContent>
           <TabsContent value="dbr">
             <BedReturnPanel active={tab === "dbr"} />
@@ -75,7 +82,7 @@ export default function App() {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open the HATUA MAPPINGS sheet <ExternalLink className="size-3.5" />
+            Open the ward database (Google Sheet) <ExternalLink className="size-3.5" />
           </a>
         )}
       </main>
