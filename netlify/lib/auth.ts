@@ -1,8 +1,9 @@
 // Sign in with a one-time code. Port of hatuacare/auth.py for Netlify.
 // Staff list = Users tab in the sheet; people sign in with their email. Code: 6 digits, works once, 60 seconds.
-// Three wrong codes → blocked; the sheet's Apps Script emails the admin a Yes / No card.
+// Three wrong codes → blocked; the admin gets a Yes / No email (Brevo / Resend free tier, or the sheet's Gmail).
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto"
 
+import { adminMail, codeMail, mailReady, sendMail } from "./mailer"
 import { linked, post, readTab } from "./sheet"
 import { del, getJSON, setJSON } from "./store"
 
@@ -86,8 +87,12 @@ export async function requestCode(emailIn: string) {
   const text = `HatuaCare sign-in code: ${code}. It works once and expires in 60 seconds. Don't share it.`
   let via = ""
   if (String(u["Code by"] || "").toLowerCase() === "sms" && u.Phone && (await sendSms(normPhone(String(u.Phone)), text))) via = "SMS"
-  else if (u.Email && linked()) {
-    try { await post({ action: "send_code", email: u.Email, name: u.Name || "", code }); via = "email" } catch { /* fall through */ }
+  else if (u.Email) {
+    // a free email service first (Brevo / Resend), then the sheet's own Gmail
+    if (mailReady() && (await sendMail(codeMail(String(u.Email), String(u.Name || ""), code)))) via = "email"
+    else if (linked()) {
+      try { await post({ action: "send_code", email: u.Email, name: u.Name || "", code }); via = "email" } catch { /* fall through */ }
+    }
   }
   const tries = await getJSON<number>(`tries:${key}`, 0)
   const out: R = { ok: true, expires_in: CODE_TTL, via: via || "device", to: mask(u, via), tries_left: MAX_TRIES - tries }
@@ -130,12 +135,24 @@ async function block(u: R) {
   const email = normEmail(String(u.Email))
   const token = randomBytes(18).toString("base64url")
   if (u._builtin) { await setJSON(`status:${email}`, "Blocked"); await setJSON(`demo-token:${token}`, email) }
+  const at = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 16).replace("T", " ")
+  if (mailReady()) {
+    try {
+      // sheet users are decided by the sheet's script link, everyone else by this site
+      if (!u._builtin && linked()) await post({ action: "set_user", email, status: "Blocked", token })
+      const base = !u._builtin && linked() ? `${process.env.HATUA_SHEET_WEBHOOK}?action=decide&`
+        : `${process.env.URL || "https://hatuacare.netlify.app"}/api/auth/decide?`
+      const link = (c: string) => `${base}choice=${c}&token=${encodeURIComponent(token)}`
+      if (await sendMail(adminMail(admin(), { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link("yes"), link("no")))) return
+    } catch (e) {
+      console.error("[HatuaCare] couldn't email the admin:", e)
+    }
+  }
   if (!linked()) return
   try {
     // people who aren't in the Users tab are unblocked by this site, not by the sheet
     const decide_url = u._builtin && process.env.URL ? `${process.env.URL}/api/auth/decide` : ""
-    await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token, decide_url,
-      at: new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 16).replace("T", " ") })
+    await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token, decide_url, at })
   } catch (e) {
     console.error("[HatuaCare] couldn't ask the admin:", e)
   }

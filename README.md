@@ -208,6 +208,7 @@ pytest -q
 | `HATUA_ADMIN_EMAIL` | `ateidiana@gmail.com` | Who decides on blocked users |
 | `HATUA_DEMO_EMAIL` | – | Demo laptop only: the email that can sign in without a sheet |
 | `HATUA_SESSION_KEY` | auto | Secret that signs sessions and codes (made on first run if unset) |
+| `BREVO_API_KEY`, `MAIL_FROM` | – | Sends the sign-in codes and the admin's Yes / No email through Brevo's free plan (300 a day). `RESEND_API_KEY` works too. Without either, the sheet's Gmail sends them |
 | `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | – | Africa's Talking, for codes by SMS |
 
 ## Safety and privacy
