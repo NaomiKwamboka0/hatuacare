@@ -80,9 +80,16 @@ stock that will expire first, and the waste and carbon from burning it. Tap a nu
 
 ![Ward summary](docs/screenshots/11-ward-summary.jpg)
 
-**11. The Advisor.** The last tab is an AI helper. It asks one to three follow-up questions first, then answers with
-the steps it took, how sure it is, and what to double-check. It says plainly that it can be wrong. It uses Groq's
-`openai/gpt-oss-120b` and needs a `GROQ_API_KEY`.
+**11. The Advisor asks first.** The last tab is an AI helper. Ask it a question and it comes back with one to three
+follow-up questions, with tap-to-answer options.
+
+![Advisor questions](docs/screenshots/12-advisor-questions.jpg)
+
+**12. Then it answers step by step.** It shows how it worked it out, a short answer, what to double-check, how sure
+it is, and what it used. A yellow banner says plainly that it is an AI, can make mistakes, and does not replace the
+nurse, the doctor or the hospital protocol. It runs on Groq's `openai/gpt-oss-120b` and needs a `GROQ_API_KEY`.
+
+![Advisor answer](docs/screenshots/13-advisor-answer.jpg)
 
 ## What it does
 
