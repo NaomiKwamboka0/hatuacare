@@ -2757,7 +2757,18 @@ async function addRow(tab, b, who) {
 }
 
 // netlify/vercel-entry.ts
-var vercel_entry_default = { fetch: (req) => api_default(req, {}) };
+var vercel_entry_default = {
+  fetch: (req) => {
+    const u = new URL(req.url);
+    const p = u.searchParams.get("__p");
+    if (p !== null) {
+      u.searchParams.delete("__p");
+      u.pathname = "/api/" + p;
+      req = new Request(u, req);
+    }
+    return api_default(req, {});
+  }
+};
 export {
   vercel_entry_default as default
 };
