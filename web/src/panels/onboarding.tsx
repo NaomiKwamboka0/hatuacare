@@ -86,7 +86,7 @@ export function OnboardingPanel({ onGo, onChanged }: { onGo: (tab: string) => vo
         <ol className="flex gap-2 overflow-x-auto md:flex-col">
           {STEPS.map((s, i) => (
             <li key={s.id}>
-              <button onClick={() => setActive(s.id)} className={cn("flex w-full min-w-max items-center gap-3 rounded-2xl border px-3 py-2.5 text-left text-sm font-semibold transition", active === s.id ? "border-primary bg-card shadow-sm" : "bg-card/60 hover:bg-card")}>
+              <button onClick={() => setActive(s.id)} className={cn("flex min-h-12 w-full min-w-max items-center gap-3 rounded-2xl border px-3 py-2.5 text-left text-sm font-semibold transition", active === s.id ? "border-primary bg-card shadow-sm" : "bg-card/60 hover:bg-card")}>
                 <span className={cn("flex size-7 items-center justify-center rounded-full text-xs font-bold", done(s.id) ? "bg-amber-500 text-white" : "bg-secondary text-secondary-foreground")}>
                   {done(s.id) ? <Check className="size-4" /> : i + 1}
                 </span>
@@ -150,7 +150,7 @@ function WardsStep({ d, mine, busy, onSave, onSample }: { d: Onboard; mine: bool
       <p className="text-sm text-muted-foreground">Tap the wards you have. Nurses will pick from this list when they record a note, and stock is counted per ward.</p>
       <div className="flex flex-wrap gap-2">
         {PRESETS.map((p) => (
-          <button key={p} disabled={!mine} onClick={() => toggle(p)} className={cn("rounded-full border px-3.5 py-1.5 text-sm font-medium transition", has(p) ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}>
+          <button key={p} disabled={!mine} onClick={() => toggle(p)} className={cn("min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition", has(p) ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}>
             {has(p) && <Check className="mr-1 inline size-3.5" />}{p}
           </button>
         ))}
@@ -198,7 +198,7 @@ function SheetStep({ d, mine, busy, save, onDone }: { d: Onboard; mine: boolean;
   if (d.sheet_connected) return (
     <div className="space-y-4">
       <h3 className="text-lg font-bold">Google Sheet connected</h3>
-      <p className="flex items-center gap-2 rounded-2xl bg-secondary p-4 text-sm font-medium text-secondary-foreground"><Check className="size-5 text-amber-600" /> Every note your nurses approve is saved in your own sheet.</p>
+      <p className="flex items-center gap-2 rounded-2xl bg-secondary p-4 text-sm font-medium text-secondary-foreground"><Check className="size-5 text-amber-700" /> Every note your nurses approve is saved in your own sheet.</p>
       <div className="flex flex-wrap gap-3">
         {d.sheet_url && <Button variant="outline" className="rounded-full" asChild><a href={d.sheet_url} target="_blank" rel="noreferrer"><ExternalLink /> Open my sheet</a></Button>}
         <Button className="rounded-full" onClick={onDone}>Continue</Button>

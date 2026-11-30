@@ -138,13 +138,13 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
               {status?.sheet_connected ? "Sheet live" : "Saving in HatuaCare"}
             </Badge>
             <button onClick={sync} disabled={syncing} title={syncedAt ? `Last synced ${syncedAt}` : "Sync with Google Sheets"}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-70">
+              className="inline-flex h-11 items-center gap-1.5 rounded-full border bg-background px-3.5 text-sm font-medium hover:bg-muted disabled:opacity-70">
               <RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">{syncing ? "Syncing…" : "Sync"}</span>
             </button>
             {me.auth && (
               <button onClick={onSignOut} title="Sign out"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm hover:bg-muted">
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border bg-background px-3.5 text-sm hover:bg-muted">
                 <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
                   {(me.name || "?").slice(0, 1).toUpperCase()}
                 </span>

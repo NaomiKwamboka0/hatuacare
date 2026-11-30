@@ -105,3 +105,7 @@
 @keyframes wave { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .wave-bar, .floaty { animation: none !important; } }
+
+/* Accessibility: clickable things show a pointer, keyboard focus is always visible */
+button:not(:disabled), [role="button"], select, summary, label[for] { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

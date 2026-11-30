@@ -79,7 +79,7 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
             <span className="size-1.5 rounded-full bg-kenya" /> Made in Nairobi, for Kenyan wards
           </span>
           <h1 className="mt-5 text-4xl leading-[1.05] font-extrabold tracking-tight text-primary sm:text-6xl">
-            Sema. Kagua.<br /><span className="text-amber-600">Hifadhi.</span>
+            Sema. Kagua.<br /><span className="text-amber-700">Hifadhi.</span>
           </h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">
             Nurses speak their ward notes in English or Kiswahili. HatuaCare fills in the patient record, flags the patients who are getting worse, and shows which ward is running out of supplies.
@@ -89,9 +89,9 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
             <Button size="lg" variant="outline" className="h-12 rounded-full bg-card px-6 text-base" onClick={onSignIn}>I already have an account</Button>
           </div>
           <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-foreground/80">
-            <li className="flex items-center gap-2"><WifiOff className="size-4 text-amber-600" /> Works with no internet</li>
-            <li className="flex items-center gap-2"><Sheet className="size-4 text-amber-600" /> Your own Google Sheet</li>
-            <li className="flex items-center gap-2"><Smartphone className="size-4 text-amber-600" /> Installs on any phone</li>
+            <li className="flex items-center gap-2"><WifiOff className="size-4 text-amber-700" /> Works with no internet</li>
+            <li className="flex items-center gap-2"><Sheet className="size-4 text-amber-700" /> Your own Google Sheet</li>
+            <li className="flex items-center gap-2"><Smartphone className="size-4 text-amber-700" /> Installs on any phone</li>
           </ul>
         </div>
         <PhoneMock />
@@ -112,7 +112,7 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
             <div key={s.n} className="rounded-3xl border bg-card p-6 shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground"><s.icon className="size-5" /></span>
-                <span className="text-sm font-bold text-amber-600">Step {s.n}</span>
+                <span className="text-sm font-bold text-amber-700">Step {s.n}</span>
               </div>
               <h3 className="mt-4 text-xl font-bold">{s.title}</h3>
               <p className="mt-2 text-sm text-muted-foreground">{s.text}</p>
@@ -143,7 +143,7 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {roles.map((r) => (
             <div key={r.who} className="rounded-3xl border bg-card p-6">
-              <r.icon className="size-6 text-amber-600" />
+              <r.icon className="size-6 text-amber-700" />
               <h3 className="mt-3 font-bold">{r.who}</h3>
               <p className="mt-1.5 text-sm text-muted-foreground">{r.gets}</p>
             </div>

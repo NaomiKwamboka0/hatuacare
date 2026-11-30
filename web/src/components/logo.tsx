@@ -23,7 +23,7 @@ export function Logo({ className, tagline = false, light = false }: { className?
       <LogoMark />
       <div className="leading-none">
         <div className={cn("text-xl font-extrabold tracking-tight", light ? "text-white" : "text-primary")}>
-          Hatua<span className={light ? "text-amber-300" : "text-amber-600"}>Care</span>
+          Hatua<span className={light ? "text-amber-300" : "text-amber-700"}>Care</span>
         </div>
         {tagline && <div className={cn("mt-1 text-[11px] font-medium tracking-wide", light ? "text-indigo-200" : "text-muted-foreground")}>Sema · Kagua · Hifadhi</div>}
       </div>
