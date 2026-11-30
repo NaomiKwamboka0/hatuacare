@@ -1830,6 +1830,20 @@ var key = () => process.env.HATUA_SESSION_KEY || process.env.HATUA_SHEET_SECRET 
 var admin = () => process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com";
 var hmac = (s) => createHmac("sha256", key()).update(s).digest("hex");
 var now = () => Date.now() / 1e3;
+var DEMO_EMAIL = (process.env.HATUA_DEMO_EMAIL || "strangers@gmail.com").trim().toLowerCase();
+var DEMO_CODE = "000000";
+var isDemo = (e) => e.trim().toLowerCase() === DEMO_EMAIL;
+async function ensureDemo() {
+  if (await getReg(DEMO_EMAIL)) return;
+  const r = await register({ email: DEMO_EMAIL, name: "Demo nurse", role: "Nurse in-charge", facility: "Demo Hospital (example data)", county: "Machakos", level: "Level 5 county referral" });
+  if (!r.ok) return;
+  const ws = await wsForEmail(DEMO_EMAIL);
+  if (!ws) return;
+  ws.wards = [{ name: "Maternity", beds: 20 }, { name: "Female Medical", beds: 24 }, { name: "Paediatrics", beds: 20 }];
+  ws.sample = true;
+  ws.steps = { facility: true, wards: true, sheet: true, team: true, note: false };
+  await saveWs(ws);
+}
 function normEmail(e) {
   return String(e || "").trim().toLowerCase();
 }
@@ -1845,6 +1859,10 @@ function alwaysAllowed() {
 async function findUser(email) {
   email = normEmail(email);
   if (!email.includes("@")) return null;
+  if (isDemo(email)) {
+    await ensureDemo();
+    return { Name: "Demo nurse", Email: email, Role: "Nurse in-charge", Status: "Active", "Code by": "Email", _builtin: true };
+  }
   if (linked()) {
     const users = await readTab("Users");
     const row = users.find((u) => normEmail(String(u.Email || "")) === email);
@@ -1892,6 +1910,7 @@ async function requestCode(emailIn) {
   const u = await findUser(key2);
   if (!u) return { ok: false, reason: "unknown", message: "There's no account for this email yet. Choose Create account, or ask your in-charge to invite you." };
   if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
+  if (isDemo(key2)) return { ok: true, expires_in: CODE_TTL, via: "device", to: "", tries_left: MAX_TRIES, dev_code: DEMO_CODE, demo: true };
   const prev = await getJSON(`code:${key2}`, null);
   if (prev && now() - prev.sent_at < RESEND_GAP)
     return { ok: false, reason: "wait", wait: Math.ceil(RESEND_GAP - (now() - prev.sent_at)), message: "A code was just sent. Wait a few seconds." };
@@ -1923,6 +1942,10 @@ async function verify(emailIn, codeIn) {
   const u = await findUser(key2);
   if (!u) return { ok: false, reason: "unknown", message: "This email isn't on the staff list." };
   if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
+  if (isDemo(key2)) {
+    if (String(codeIn).replace(/\D/g, "") === DEMO_CODE) return { ok: true, session: makeSession(u), name: String(u.Name || ""), role: String(u.Role || "") };
+    return { ok: false, reason: "wrong", tries_left: MAX_TRIES, message: "That code is wrong. For the demo, the code is 000000." };
+  }
   const p = await getJSON(`code:${key2}`, null);
   const tries = await getJSON(`tries:${key2}`, 0);
   if (!p || now() > p.expires) {

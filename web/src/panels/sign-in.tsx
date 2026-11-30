@@ -154,6 +154,9 @@ export function SignIn({ onSignedIn, start = "email", onBack }: { onSignedIn: (n
               <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
                 <ShieldCheck className="size-3.5" /> Sign in with the email you registered
               </p>
+              <button type="button" className="w-full rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground hover:bg-muted/70" onClick={() => setEmail("strangers@gmail.com")}>
+                Just looking? Demo login: <b>strangers@gmail.com</b>, code <b>000000</b>. Tap to fill.
+              </button>
               <p className="border-t pt-4 text-center text-sm text-muted-foreground">
                 New here?{" "}
                 <button type="button" className="font-semibold text-primary hover:underline" onClick={() => { setStep("register"); setMsg("") }}>Create an account for your facility</button>

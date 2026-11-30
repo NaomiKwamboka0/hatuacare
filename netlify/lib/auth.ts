@@ -7,7 +7,7 @@ import { siteUrl } from "./env"
 import { adminMail, codeMail, mailReady, sendMail } from "./mailer"
 import { linked, post, readTab } from "./sheet"
 import { del, getJSON, setJSON } from "./store"
-import { getReg } from "./workspace"
+import { getReg, register, saveWs, wsForEmail } from "./workspace"
 
 export const CODE_TTL = 60
 export const MAX_TRIES = 3
@@ -19,6 +19,23 @@ const key = () => process.env.HATUA_SESSION_KEY || process.env.HATUA_SHEET_SECRE
 const admin = () => process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com"
 const hmac = (s: string) => createHmac("sha256", key()).update(s).digest("hex")
 const now = () => Date.now() / 1000
+
+/** A public demo account for judges and visitors: strangers@gmail.com, code 000000. Example data only, no real patients. */
+export const DEMO_EMAIL = (process.env.HATUA_DEMO_EMAIL || "strangers@gmail.com").trim().toLowerCase()
+export const DEMO_CODE = "000000"
+const isDemo = (e: string) => e.trim().toLowerCase() === DEMO_EMAIL
+
+async function ensureDemo() {
+  if (await getReg(DEMO_EMAIL)) return
+  const r = await register({ email: DEMO_EMAIL, name: "Demo nurse", role: "Nurse in-charge", facility: "Demo Hospital (example data)", county: "Machakos", level: "Level 5 county referral" })
+  if (!r.ok) return
+  const ws = await wsForEmail(DEMO_EMAIL)
+  if (!ws) return
+  ws.wards = [{ name: "Maternity", beds: 20 }, { name: "Female Medical", beds: 24 }, { name: "Paediatrics", beds: 20 }]
+  ws.sample = true
+  ws.steps = { facility: true, wards: true, sheet: true, team: true, note: false }
+  await saveWs(ws)
+}
 
 export function normEmail(e: string): string {
   return String(e || "").trim().toLowerCase()
@@ -41,6 +58,7 @@ function alwaysAllowed(): string[] {
 async function findUser(email: string): Promise<R | null> {
   email = normEmail(email)
   if (!email.includes("@")) return null
+  if (isDemo(email)) { await ensureDemo(); return { Name: "Demo nurse", Email: email, Role: "Nurse in-charge", Status: "Active", "Code by": "Email", _builtin: true } }
   if (linked()) {
     const users = await readTab("Users")
     const row = users.find((u) => normEmail(String(u.Email || "")) === email)
@@ -83,6 +101,7 @@ export async function requestCode(emailIn: string) {
   const u = await findUser(key)
   if (!u) return { ok: false, reason: "unknown", message: "There's no account for this email yet. Choose Create account, or ask your in-charge to invite you." }
   if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." }
+  if (isDemo(key)) return { ok: true, expires_in: CODE_TTL, via: "device", to: "", tries_left: MAX_TRIES, dev_code: DEMO_CODE, demo: true }
   const prev = await getJSON<{ sent_at: number } | null>(`code:${key}`, null)
   if (prev && now() - prev.sent_at < RESEND_GAP)
     return { ok: false, reason: "wait", wait: Math.ceil(RESEND_GAP - (now() - prev.sent_at)), message: "A code was just sent. Wait a few seconds." }
@@ -112,6 +131,11 @@ export async function verify(emailIn: string, codeIn: string) {
   const u = await findUser(key)
   if (!u) return { ok: false, reason: "unknown", message: "This email isn't on the staff list." }
   if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." }
+  if (isDemo(key)) {
+    // the demo account never blocks and never expires: anyone can try it
+    if (String(codeIn).replace(/\D/g, "") === DEMO_CODE) return { ok: true, session: makeSession(u), name: String(u.Name || ""), role: String(u.Role || "") }
+    return { ok: false, reason: "wrong", tries_left: MAX_TRIES, message: "That code is wrong. For the demo, the code is 000000." }
+  }
   const p = await getJSON<{ hash: string; expires: number } | null>(`code:${key}`, null)
   const tries = await getJSON<number>(`tries:${key}`, 0)
   if (!p || now() > p.expires) {
