@@ -33,7 +33,7 @@ const GROUPS: { title: string; fields: [string, string][] }[] = [
   },
 ]
 
-export function RecordPanel({ voiceReady, sheetUrl, connected = true }: { voiceReady: boolean; sheetUrl?: string; connected?: boolean }) {
+export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: { voiceReady: boolean; sheetUrl?: string; connected?: boolean; wards?: string[] }) {
   const voice = useVoice()
   const [ward, setWard] = useState("")
   const [lang, setLang] = useState("")
@@ -194,7 +194,8 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true }: { voiceR
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
               <Label htmlFor="ward">Ward / Wodi</Label>
-              <Input id="ward" placeholder="e.g. Maternity" value={ward} onChange={(e) => setWard(e.target.value)} />
+              <Input id="ward" list="wards-list" placeholder="e.g. Maternity" value={ward} onChange={(e) => setWard(e.target.value)} />
+              <datalist id="wards-list">{(wards ?? []).map((w) => <option key={w} value={w} />)}</datalist>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="lang">Language / Lugha</Label>

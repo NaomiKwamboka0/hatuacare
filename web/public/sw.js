@@ -1,7 +1,7 @@
 // HatuaCare offline helper. Keeps a copy of the app and of the last ward data on the phone,
 // so the app still opens, and the last handover and stock tables still show, with no internet.
 // Notes approved offline are kept by the app itself (the outbox) and sent when the network is back.
-const CACHE = "hatuacare-v2"
+const CACHE = "hatuacare-v3"
 const SHELL = ["/", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"]
 // Never keep a copy of these: sign-in steps, and anything that changes data.
 const NO_COPY = ["/api/auth/request", "/api/auth/verify", "/api/auth/logout", "/api/auth/decide", "/api/transcribe"]

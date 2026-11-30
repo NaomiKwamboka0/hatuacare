@@ -7,7 +7,9 @@ import * as auth from "../lib/auth"
 import { extract, nowLocal, toRow } from "../lib/extract"
 import { handover } from "../lib/reports"
 import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "../lib/schema"
+import { runWs, type Ws } from "../lib/ctx"
 import { append, linked, readTab, sheetUrl, tabIds } from "../lib/sheet"
+import * as wsLib from "../lib/workspace"
 import { extractSupplies, loadCatalogue, type Item } from "../lib/supplies"
 import { ORDER, view } from "../lib/views"
 
@@ -35,7 +37,14 @@ async function load(parts: ("notes" | "ledger" | "items")[]) {
   return { notes, ledger, cat }
 }
 
+// Every request runs inside its facility's workspace, so each facility sees only its own wards, rows and Google Sheet.
 export default async (req: Request, _ctx: Context) => {
+  const early = auth.readSession(cookie(req, COOKIE))
+  const ws = early ? await wsLib.wsForEmail(early.email) : null
+  return runWs(ws, () => handle(req, ws))
+}
+
+async function handle(req: Request, ws: Ws | null) {
   const url = new URL(req.url)
   const path = url.pathname.replace(/^\/api/, "") || "/"
   const method = req.method
@@ -51,9 +60,17 @@ export default async (req: Request, _ctx: Context) => {
         try { speech = (await (await fetch(`${jarvis}/v1/speech/health`)).json()) as R } catch { /* offline */ }
       }
       return json({ openjarvis_url: jarvis || "", speech, sheet_connected: linked(), sheet_url: sheetUrl(),
-        facility: process.env.HATUA_FACILITY || "" })
+        facility: ws?.facility || process.env.HATUA_FACILITY || "", county: ws?.county || "", wards: ws?.wards || [], workspace: Boolean(ws) })
     }
     if (path === "/auth/request" && method === "POST") return json(await auth.requestCode(String(body.email || body.phone || "")))
+    if (path === "/auth/register" && method === "POST") {
+      const email = String(body.email || "")
+      if (await auth.knownEmail(email)) return json({ ok: false, reason: "exists", message: "This email already has an account. Choose Sign in." })
+      const r = await wsLib.register(body)
+      if (!r.ok) return json(r)
+      return json(await auth.requestCode(email))
+    }
+    if (path === "/auth/options") return json({ roles: wsLib.ROLES, levels: wsLib.LEVELS, counties: wsLib.COUNTIES })
     if (path === "/auth/verify" && method === "POST") {
       const r = (await auth.verify(String(body.email || body.phone || ""), String(body.code || ""))) as R
       if (r.ok) {
@@ -91,7 +108,7 @@ export default async (req: Request, _ctx: Context) => {
       const { cat, notes, ledger } = await load(["items", "notes", "ledger"])
       const now = nowLocal()
       const row: R = toRow(extract(String(body.transcript || ""), String(body.ward || ""), now))
-      row.facility = process.env.HATUA_FACILITY || ""
+      row.facility = ws?.facility || process.env.HATUA_FACILITY || ""
       const supplies = extractSupplies(String(body.transcript || ""), cat, String(body.ward || ""), now)
       const isNote = VITALS.some((k) => row[k] !== null && row[k] !== "") || row.event !== "observation"
       row.is_patient_note = isNote || !supplies.length
@@ -120,7 +137,48 @@ export default async (req: Request, _ctx: Context) => {
         out.sent = Number(out.sent) + supplies.length; (out.rows as R).Supplies = r.first
       }
       out.stock_rows = supplies.length
+      if (ws && !ws.steps.note) { ws.steps.note = true; await wsLib.saveWs(ws) }
       return json(out)
+    }
+
+
+    // ---------------------------------------------------------- set-up (only the person who signed the facility up can change it)
+    if (path === "/onboard") {
+      if (!ws) return json({ legacy: true })
+      return json({ legacy: false, ...wsLib.publicWs(ws), mine: ws.owner === me?.email, staff: await wsLib.staffOf(ws), counties: wsLib.COUNTIES, levels: wsLib.LEVELS, roles: wsLib.ROLES })
+    }
+    if (path.startsWith("/onboard/") && method === "POST") {
+      if (!ws) return json({ detail: "This workspace was set up by the admin." }, 400)
+      if (ws.owner !== me?.email) return json({ detail: "Only the person who set up the facility can change this." }, 403)
+      const step = path.slice("/onboard/".length)
+      if (step === "facility") {
+        ws.facility = String(body.facility || ws.facility).replace(/[<>]/g, "").trim().slice(0, 80) || ws.facility
+        ws.county = wsLib.COUNTIES.includes(String(body.county)) ? String(body.county) : ws.county
+        ws.level = wsLib.LEVELS.includes(String(body.level)) ? String(body.level) : ws.level
+      } else if (step === "wards") {
+        ws.wards = wsLib.cleanWards(body.wards); ws.steps.wards = ws.wards.length > 0
+      } else if (step === "sheet-test") {
+        return json(await wsLib.testSheet(String(body.link || ""), String(body.secret || "")))
+      } else if (step === "sheet") {
+        const t = await wsLib.testSheet(String(body.link || ""), String(body.secret || ""))
+        if (!t.ok) return json(t)
+        ws.webhook = String(body.link).trim(); ws.secret = String(body.secret).trim()
+        ws.sheetUrl = wsLib.validSheetUrl(String(body.sheet_url || "")) ? String(body.sheet_url).trim() : ""
+        ws.steps.sheet = true
+      } else if (step === "sheet-skip") {
+        ws.webhook = ""; ws.secret = ""; ws.steps.sheet = true
+      } else if (step === "team") {
+        const added = await wsLib.addStaff(ws, (body.people as R[]) || [])
+        ws.steps.team = true; await wsLib.saveWs(ws)
+        return json({ ok: true, added, ...wsLib.publicWs(ws), staff: await wsLib.staffOf(ws) })
+      } else if (step === "sample") {
+        ws.sample = body.on === true
+        await wsLib.clearLocal(ws)
+      } else if (step === "skip") {
+        const k = String(body.step || ""); if (k in ws.steps) ws.steps[k] = true
+      } else return json({ detail: "No such step" }, 404)
+      await wsLib.saveWs(ws)
+      return json({ ok: true, ...wsLib.publicWs(ws) })
     }
 
     if (path === "/sync") {

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react"
-import { Activity, ArrowLeft, Lock, Mail, ShieldCheck } from "lucide-react"
+import { ArrowLeft, Building2, Lock, Mail, ShieldCheck, UserPlus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Logo } from "@/components/logo"
+import { NativeSelect } from "@/components/ui/native-select"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
-type Step = "email" | "code" | "blocked"
+type Step = "email" | "register" | "code" | "blocked"
+interface Options { roles: string[]; levels: string[]; counties: string[] }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -35,8 +38,11 @@ function Countdown({ left, total }: { left: number; total: number }) {
   )
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
-  const [step, setStep] = useState<Step>("email")
+export function SignIn({ onSignedIn, start = "email", onBack }: { onSignedIn: (name: string) => void; start?: Step; onBack?: () => void }) {
+  const [step, setStep] = useState<Step>(start)
+  const [opts, setOpts] = useState<Options | null>(null)
+  const [reg, setReg] = useState({ name: "", role: "Nurse in-charge", facility: "", county: "", level: "" })
+  useEffect(() => { fetch("/api/auth/options").then((r) => r.json()).then(setOpts).catch(() => null) }, [])
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [sent, setSent] = useState<Sent | null>(null)
@@ -86,6 +92,20 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
     }
   }
 
+  const register = async () => {
+    setBusy(true); setMsg("")
+    try {
+      const r = await post<Sent>("/api/auth/register", { ...reg, email })
+      if (r.ok) { setSent(r); setStep("code"); setCode(""); setOtpKey((k) => k + 1); setTries(r.tries_left ?? 3); startTimer(r.expires_in ?? 60) }
+      else if (r.reason === "exists") { setStep("email"); setMsg(r.message ?? "") }
+      else setMsg(r.message ?? "Couldn't create the account.")
+    } catch {
+      setMsg("Can't reach HatuaCare. Check the Wi-Fi.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const check = async (value: string) => {
     if (value.length < 6 || busy) return
     setBusy(true)
@@ -103,21 +123,19 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
   }
 
   return (
-    <div className="relative flex min-h-svh items-center justify-center overflow-hidden bg-background px-4 py-10">
-      {/* soft background */}
-      <div className="pointer-events-none absolute -top-40 -left-32 size-[28rem] rounded-full bg-indigo-200/50 blur-3xl" />
-      <div className="pointer-events-none absolute -right-40 -bottom-40 size-[30rem] rounded-full bg-violet-200/40 blur-3xl" />
-
-      <div className="relative w-full max-w-sm">
+    <div className="relative flex min-h-svh flex-col bg-background">
+      <div className="shuka h-1.5 w-full" aria-hidden />
+      <div className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-4">
+        {onBack ? <button onClick={onBack} className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Back</button> : <span />}
+      </div>
+      <div className="flex flex-1 items-center justify-center px-4 pb-12">
+      <div className="relative w-full max-w-md">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-indigo-500/20">
-            <Activity className="size-7" />
-          </div>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight">HatuaCare</h1>
-          <p className="text-sm text-muted-foreground">Sema, kagua, hifadhi · Speak, check, save</p>
+          <Logo className="scale-125" />
+          <p className="mt-4 text-sm font-medium text-muted-foreground">Sema, kagua, hifadhi · Speak, check, save</p>
         </div>
 
-        <div className="rounded-2xl border bg-card/90 p-6 shadow-xl shadow-indigo-950/5 backdrop-blur">
+        <div className="rounded-3xl border bg-card p-6 shadow-xl shadow-primary/10">
           {step === "email" && (
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void send() }}>
               <div>
@@ -134,7 +152,56 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
                 {busy ? <Spinner /> : <Mail />} Email me a code
               </Button>
               <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                <ShieldCheck className="size-3.5" /> Only staff on the ward list can sign in
+                <ShieldCheck className="size-3.5" /> Sign in with the email you registered
+              </p>
+              <p className="border-t pt-4 text-center text-sm text-muted-foreground">
+                New here?{" "}
+                <button type="button" className="font-semibold text-primary hover:underline" onClick={() => { setStep("register"); setMsg("") }}>Create an account for your facility</button>
+              </p>
+            </form>
+          )}
+
+          {step === "register" && (
+            <form className="space-y-3.5" onSubmit={(e) => { e.preventDefault(); void register() }}>
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-semibold"><Building2 className="size-5 text-amber-600" /> Create your facility account</h2>
+                <p className="text-sm text-muted-foreground">Takes a minute. After the code, a guided Setup tab helps you add your wards and your Google Sheet.</p>
+              </div>
+              <label className="block text-sm font-medium">Your name
+                <Input className="mt-1 h-11" autoFocus autoComplete="name" placeholder="e.g. Amina Wanjiru" value={reg.name} onChange={(e) => setReg({ ...reg, name: e.target.value })} />
+              </label>
+              <label className="block text-sm font-medium">Your role
+                <NativeSelect className="mt-1 h-11 w-full" value={reg.role} onChange={(e) => setReg({ ...reg, role: e.target.value })}>
+                  {(opts?.roles ?? ["Nurse in-charge"]).map((r) => <option key={r}>{r}</option>)}
+                </NativeSelect>
+              </label>
+              <label className="block text-sm font-medium">Hospital or clinic
+                <Input className="mt-1 h-11" placeholder="e.g. Machakos Level 5 Hospital" value={reg.facility} onChange={(e) => setReg({ ...reg, facility: e.target.value })} />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-sm font-medium">County
+                  <NativeSelect className="mt-1 h-11 w-full" value={reg.county} onChange={(e) => setReg({ ...reg, county: e.target.value })}>
+                    <option value="">Choose…</option>
+                    {(opts?.counties ?? []).map((c) => <option key={c}>{c}</option>)}
+                  </NativeSelect>
+                </label>
+                <label className="block text-sm font-medium">Facility level
+                  <NativeSelect className="mt-1 h-11 w-full" value={reg.level} onChange={(e) => setReg({ ...reg, level: e.target.value })}>
+                    <option value="">Choose…</option>
+                    {(opts?.levels ?? []).map((l) => <option key={l}>{l}</option>)}
+                  </NativeSelect>
+                </label>
+              </div>
+              <label className="block text-sm font-medium">Work email
+                <Input className="mt-1 h-11" type="email" inputMode="email" autoComplete="email" placeholder="you@hospital.go.ke" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </label>
+              {msg && <p className="text-sm text-red-600">{msg}</p>}
+              <Button className="h-11 w-full text-base" disabled={busy || reg.name.trim().length < 2 || reg.facility.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email.trim())}>
+                {busy ? <Spinner /> : <UserPlus />} Create account and email me a code
+              </Button>
+              <p className="text-center text-sm text-muted-foreground">
+                Already registered?{" "}
+                <button type="button" className="font-semibold text-primary hover:underline" onClick={() => { setStep("email"); setMsg("") }}>Sign in</button>
               </p>
             </form>
           )}
@@ -202,6 +269,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (name: string) => void }) {
             </div>
           )}
         </div>
+      </div>
       </div>
     </div>
   )

@@ -8,6 +8,9 @@ export interface Status {
   sheet_connected: boolean
   sheet_url: string
   facility: string
+  county?: string
+  wards?: { name: string; beds: number }[]
+  workspace?: boolean
 }
 
 export interface SbarCard {

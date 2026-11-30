@@ -1,6 +1,7 @@
 // The Google Sheet (through its Apps Script) is the live database. Every read goes to the sheet,
 // so an edit made in Google Sheets shows in the app on the next refresh, and the other way round.
 // Until the sheet is linked, rows are kept in Netlify Blobs so the app still works ("Saving on device").
+import { curWs } from "./ctx"
 import { getJSON, setJSON } from "./store"
 
 type R = Record<string, unknown>
@@ -34,17 +35,24 @@ function exampleSupplies(): R[] {
   out.push(row(at(9, 8), "Female Medical", "saline_500", "Wasted", 2, "2 bags of saline broken"))
   return out.sort((a, b) => String(a.Time).localeCompare(String(b.Time)))
 }
+// A facility that signed up keeps its own rows (ws:<id>:…). The shared demo keeps the old keys.
+const pre = () => { const w = curWs(); return w ? `ws:${w.id}:` : "" }
 async function localRows(tab: string): Promise<R[]> {
-  const rows = await getJSON<R[]>(`tab:${tab}`, [])
-  if (tab === "Supplies" && !(await getJSON<boolean>("seeded:Supplies", false))) {
+  const rows = await getJSON<R[]>(`${pre()}tab:${tab}`, [])
+  const w = curWs()
+  if (tab === "Supplies" && (!w || w.sample) && !(await getJSON<boolean>(`${pre()}seeded:Supplies`, false))) {
     const all = [...exampleSupplies(), ...rows]
-    await setJSON(`tab:${tab}`, all); await setJSON("seeded:Supplies", true)
+    await setJSON(`${pre()}tab:${tab}`, all); await setJSON(`${pre()}seeded:Supplies`, true)
     return all
   }
   return rows
 }
 
-const env = (k: string) => process.env[k] || ""
+const env = (k: string) => {
+  const w = curWs()
+  if (w) return k === "HATUA_SHEET_WEBHOOK" ? w.webhook : k === "HATUA_SHEET_SECRET" ? w.secret : k === "HATUA_SHEET_URL" ? w.sheetUrl : ""
+  return process.env[k] || ""
+}
 export const linked = () => Boolean(env("HATUA_SHEET_WEBHOOK") && env("HATUA_SHEET_SECRET"))
 
 export async function readTab(tab: string): Promise<R[]> {
@@ -86,12 +94,13 @@ export async function append(tab: string, columns: string[], rows: R[]) {
     const old = await localRows(tab)
     const add = rows.map((r) => Object.fromEntries(columns.map((c) => [c, r[c] ?? ""])))
     const all = [...old, ...add].slice(-KEEP)
-    await setJSON(`tab:${tab}`, all)
+    await setJSON(`${pre()}tab:${tab}`, all)
     return { ok: true, first: all.length - add.length + 2 }
   }
   return post({ tab, columns, rows: rows.map((r) => columns.map((c) => r[c] ?? "")) })
 }
 
 export function sheetUrl(): string {
+  if (curWs()) return env("HATUA_SHEET_URL")
   return env("HATUA_SHEET_URL") || "https://docs.google.com/spreadsheets/d/14GtRP6fJD1zoI8F5Q1l8C848re3KuyqFECK5wtj7Ou0/edit"
 }

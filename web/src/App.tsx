@@ -1,7 +1,7 @@
 import { sendWaiting, waiting } from "@/lib/offline"
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
-import { Activity, Bot, ClipboardList, LogOut, Mic, RefreshCw, Sheet, Wifi, WifiOff } from "lucide-react"
+import { Bot, ClipboardList, LogOut, Mic, RefreshCw, Rocket, Sheet, Wifi, WifiOff } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -13,6 +13,10 @@ import { HandoverPanel } from "@/panels/handover"
 import { SheetPanel } from "@/panels/sheet"
 import { SignIn } from "@/panels/sign-in"
 import { AdvisorPanel } from "@/panels/advisor"
+import { Landing } from "@/panels/landing"
+import { OnboardingPanel } from "@/panels/onboarding"
+import { Logo } from "@/components/logo"
+import { onboardGet } from "@/lib/onboard"
 
 export default function App() {
   const [me, setMe] = useState<{ signed_in: boolean; name?: string; auth?: boolean } | null>(null)
@@ -20,13 +24,34 @@ export default function App() {
     fetch("/api/auth/me").then((r) => r.json()).then(setMe).catch(() => setMe({ signed_in: false }))
   }, [])
   if (!me) return null
-  if (!me.signed_in) return <><SignIn onSignedIn={(name) => setMe({ signed_in: true, name, auth: true })} /><Toaster position="top-center" /></>
+  if (!me.signed_in) return <Welcome onSignedIn={(name) => setMe({ signed_in: true, name, auth: true })} />
   return <Workspace me={me} onSignOut={async () => { await fetch("/api/auth/logout", { method: "POST" }); setMe({ signed_in: false }) }} />
+}
+
+function Welcome({ onSignedIn }: { onSignedIn: (name: string) => void }) {
+  const [view, setView] = useState<"home" | "signin" | "register">("home")
+  return (
+    <>
+      {view === "home" ? <Landing onSignIn={() => setView("signin")} onStart={() => setView("register")} />
+        : <SignIn key={view} start={view === "register" ? "register" : "email"} onBack={() => setView("home")} onSignedIn={onSignedIn} />}
+      <Toaster position="top-center" />
+    </>
+  )
 }
 
 function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; onSignOut: () => void }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [tab, setTab] = useState("record")
+  const [setup, setSetup] = useState<{ done: number; total: number; show: boolean }>({ done: 0, total: 5, show: false })
+  const loadSetup = () => onboardGet().then((o) => {
+    if (o.legacy) return setSetup({ done: 5, total: 5, show: false })
+    const done = Object.values(o.steps ?? {}).filter(Boolean).length
+    setSetup({ done, total: 5, show: true })
+    return o
+  }).catch(() => null)
+  useEffect(() => {  // a new facility lands on Setup first
+    void loadSetup().then((o) => { if (o && !o.legacy && !o.steps?.wards) setTab("setup") })
+  }, [])
   const [panel, setPanel] = useState(false)
   const [target, setTarget] = useState<{ tab: SheetTab; filters: Record<string, string>; n: number }>({ tab: "Summary", filters: {}, n: 0 })
   const { alerts, team, reload, setAlerts } = useAlerts()
@@ -92,16 +117,12 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
 
   return (
     <div className="min-h-svh">
-      <header className="border-b bg-card">
-        <div className={`mx-auto flex flex-wrap ${tab === "sheet" ? "max-w-6xl" : "max-w-3xl"} items-center justify-between gap-3 px-4 py-4`}>
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Activity className="size-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold leading-tight tracking-tight">HatuaCare</h1>
-              <p className="text-sm text-muted-foreground">Sema, kagua, hifadhi · Speak, check, save</p>
-            </div>
+      <div className="shuka h-1.5 w-full" aria-hidden />
+      <header className="border-b bg-card/90 backdrop-blur">
+        <div className={`mx-auto flex flex-wrap ${tab === "sheet" ? "max-w-6xl" : "max-w-3xl"} items-center justify-between gap-3 px-4 py-3`}>
+          <div className="min-w-0">
+            <Logo />
+            {status?.facility && <p className="mt-1 truncate text-xs font-medium text-muted-foreground">{status.facility}{status.county ? ` · ${status.county}` : ""}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={voiceReady ? "default" : "secondary"}>
@@ -114,7 +135,7 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
             )}
             <Badge variant={status?.sheet_connected ? "default" : "outline"}>
               {status?.sheet_connected ? <Wifi /> : <WifiOff />}
-              {status?.sheet_connected ? "Sheet live" : "Saving on device"}
+              {status?.sheet_connected ? "Sheet live" : "Saving in HatuaCare"}
             </Badge>
             <button onClick={sync} disabled={syncing} title={syncedAt ? `Last synced ${syncedAt}` : "Sync with Google Sheets"}
               className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-70">
@@ -139,7 +160,12 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
 
       <main className={`mx-auto px-4 py-6 ${tab === "sheet" ? "max-w-6xl" : "max-w-3xl"}`}>
         <Tabs value={tab} onValueChange={setTab} className="gap-6">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className={`grid w-full ${setup.show ? "grid-cols-5" : "grid-cols-4"} h-auto rounded-2xl p-1`}>
+            {setup.show && (
+              <TabsTrigger value="setup">
+                <Rocket /> Setup{setup.done < setup.total && <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">{setup.done}/{setup.total}</span>}
+              </TabsTrigger>
+            )}
             <TabsTrigger value="record">
               <Mic /> Record
             </TabsTrigger>
@@ -153,8 +179,11 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
               <Bot /> Advisor
             </TabsTrigger>
           </TabsList>
+          <TabsContent value="setup">
+            {tab === "setup" && <OnboardingPanel onGo={setTab} onChanged={() => { void loadSetup(); api.status().then(setStatus).catch(() => null) }} />}
+          </TabsContent>
           <TabsContent value="record">
-            <RecordPanel voiceReady={voiceReady} sheetUrl={status?.sheet_url} connected={!!status?.sheet_connected} />
+            <RecordPanel voiceReady={voiceReady} sheetUrl={status?.sheet_url} connected={!!status?.sheet_connected} wards={status?.wards?.map((w) => w.name)} />
           </TabsContent>
           <TabsContent value="handover">
             <HandoverPanel key={syncKey} active={tab === "handover"} />

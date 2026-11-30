@@ -6,6 +6,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import { adminMail, codeMail, mailReady, sendMail } from "./mailer"
 import { linked, post, readTab } from "./sheet"
 import { del, getJSON, setJSON } from "./store"
+import { getReg } from "./workspace"
 
 export const CODE_TTL = 60
 export const MAX_TRIES = 3
@@ -48,6 +49,8 @@ async function findUser(email: string): Promise<R | null> {
     return { Name: email === admin() ? "Admin" : email.split("@")[0], Email: email, Role: email === admin() ? "Admin" : "Nurse",
              Status: await getJSON(`status:${email}`, "Active"), "Code by": "Email", _builtin: true }
   }
+  const reg = await getReg(email)   // someone who signed up in the app, or was invited by their in-charge
+  if (reg) return { Name: reg.name, Email: email, Role: reg.role, Status: await getJSON(`status:${email}`, "Active"), "Code by": "Email", _builtin: true }
   return null
 }
 
@@ -77,7 +80,7 @@ function mask(u: R, via: string) {
 export async function requestCode(emailIn: string) {
   const key = normEmail(emailIn)  // codes and tries are kept per email
   const u = await findUser(key)
-  if (!u) return { ok: false, reason: "unknown", message: "This email isn't on the staff list. Ask your ward in-charge to add you." }
+  if (!u) return { ok: false, reason: "unknown", message: "There's no account for this email yet. Choose Create account, or ask your in-charge to invite you." }
   if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." }
   const prev = await getJSON<{ sent_at: number } | null>(`code:${key}`, null)
   if (prev && now() - prev.sent_at < RESEND_GAP)
@@ -184,4 +187,9 @@ export function readSession(token: string | undefined) {
   const good = hmac(`${email}|${name}|${role}|${exp}`).slice(0, 32)
   if (sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good)) || now() > Number(exp)) return null
   return { email, name, role }
+}
+
+/** True when this email can already sign in (admin, sheet user, or a registered account). */
+export async function knownEmail(email: string) {
+  return Boolean(await findUser(email))
 }
