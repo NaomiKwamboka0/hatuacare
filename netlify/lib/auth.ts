@@ -3,6 +3,7 @@
 // Three wrong codes → blocked; the admin gets a Yes / No email (Brevo / Resend free tier, or the sheet's Gmail).
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto"
 
+import { siteUrl } from "./env"
 import { adminMail, codeMail, mailReady, sendMail } from "./mailer"
 import { linked, post, readTab } from "./sheet"
 import { del, getJSON, setJSON } from "./store"
@@ -144,7 +145,7 @@ async function block(u: R) {
       // sheet users are decided by the sheet's script link, everyone else by this site
       if (!u._builtin && linked()) await post({ action: "set_user", email, status: "Blocked", token })
       const base = !u._builtin && linked() ? `${process.env.HATUA_SHEET_WEBHOOK}?action=decide&`
-        : `${process.env.URL || "https://hatuacare.netlify.app"}/api/auth/decide?`
+        : `${siteUrl()}/api/auth/decide?`
       const link = (c: string) => `${base}choice=${c}&token=${encodeURIComponent(token)}`
       if (await sendMail(adminMail(admin(), { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link("yes"), link("no")))) return
     } catch (e) {
@@ -154,7 +155,7 @@ async function block(u: R) {
   if (!linked()) return
   try {
     // people who aren't in the Users tab are unblocked by this site, not by the sheet
-    const decide_url = u._builtin && process.env.URL ? `${process.env.URL}/api/auth/decide` : ""
+    const decide_url = u._builtin ? `${siteUrl()}/api/auth/decide` : ""
     await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token, decide_url, at })
   } catch (e) {
     console.error("[HatuaCare] couldn't ask the admin:", e)
