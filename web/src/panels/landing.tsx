@@ -160,7 +160,7 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
         <div className="shuka h-1.5 w-full" aria-hidden />
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-muted-foreground">
           <Logo />
-          <p>Built by TechVision in Nairobi · 10Alytics Global Hackathon 2026, Health track</p>
+          <p>Built by Naomi Kwamboka in Nairobi · 10Alytics Global Hackathon 2026, Health track</p>
         </div>
       </footer>
     </div>
