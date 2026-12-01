@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { useVoice } from "@/hooks/use-voice"
 import { api, talkApi, type ChatMsg, type Row, type TalkState } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { rankVoices, speakWith, useVoices } from "@/lib/voices"
 
 type Status = "idle" | "thinking" | "speaking" | "listening" | "recording"
 
@@ -60,21 +61,18 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
   const audio = useRef<HTMLAudioElement | null>(null)
   const silence = () => { window.speechSynthesis?.cancel(); audio.current?.pause() }
 
-  const deviceVoice = (text: string, l: string) => new Promise<void>((resolve) => {
-    if (!("speechSynthesis" in window) || !text) return resolve()
-    window.speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(text)
-    u.lang = tag(l)
-    const want = l === "sw" ? "sw" : "en"
-    const voices = window.speechSynthesis.getVoices().filter((x) => x.lang.toLowerCase().startsWith(want))
-    const rank = (x: SpeechSynthesisVoice) => (/natural|neural|premium|enhanced|siri/i.test(x.name) ? 0 : /google/i.test(x.name) ? 1 : 2) +
-      (/ke$/i.test(x.lang) ? -0.5 : 0)
-    const v = voices.sort((a, b) => rank(a) - rank(b))[0]
-    if (v) u.voice = v
-    u.rate = 1.02
-    u.onend = () => resolve(); u.onerror = () => resolve()
-    window.speechSynthesis.speak(u)
-  })
+  // the voice she picked ("auto" = the natural online voice when there is one, else the best female voice here)
+  const voices = useVoices()
+  const [voiceName, setVoiceName] = useState(() => localStorage.getItem("hc-voice") || "auto")
+  const voiceRef = useRef(voiceName)
+  const pickVoice = (name: string) => { voiceRef.current = name; setVoiceName(name); localStorage.setItem("hc-voice", name) }
+  const voicesRef = useRef(voices)
+  voicesRef.current = voices
+  const deviceVoice = (text: string, l: string) => {
+    const ranked = rankVoices(voicesRef.current, l)
+    const chosen = ranked.find((v) => v.name === voiceRef.current && l !== "sw") ?? ranked[0]
+    return speakWith(chosen, text, l)
+  }
 
   const play = (clip: Blob) => new Promise<void>((resolve) => {
     const a = (audio.current ??= new Audio())
@@ -105,7 +103,7 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
   const speak = async (text: string, l: string, natural: boolean) => {
     if (mutedRef.current) return
     setStatus("speaking")
-    const rest = natural && l !== "sw" ? await naturalVoice(text) : text
+    const rest = natural && l !== "sw" && voiceRef.current === "auto" ? await naturalVoice(text) : text
     if (rest && !mutedRef.current) await deviceVoice(rest, l)
   }
 
@@ -235,6 +233,15 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
           Still empty: {missing.map((m) => <Badge key={m} variant="secondary">{m}</Badge>)}
         </div>
       )}
+
+      <label className="flex items-center gap-2 border-t px-3 py-1.5 text-xs text-muted-foreground">
+        Voice
+        <select className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1 text-xs" value={voiceName}
+          onChange={(e) => { pickVoice(e.target.value); silence(); void deviceVoice(e.target.value === "auto" ? "Hi, I'm HatuaCare." : "Hi, this is my voice.", "en") }}>
+          <option value="auto">Best voice (automatic)</option>
+          {rankVoices(voices, "en").slice(0, 12).map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+        </select>
+      </label>
 
       <form className="flex items-center gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) void send(typed.trim()) }}>
         <Button type="button" size="icon" className="size-11 shrink-0" disabled={busy || done}
