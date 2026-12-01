@@ -144,6 +144,13 @@ async function handle(req: Request, ws: Ws | null) {
       return json(t)
     }
 
+    // HatuaCare's spoken replies in a natural voice (English); the phone's own voice is used when this answers 404
+    if (path === "/speak" && method === "POST") {
+      const audio = await talk.speech(String(body.text || ""))
+      if (!audio) return json({ detail: "No natural voice set up" }, 404)
+      return new Response(audio, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } })
+    }
+
     if (path === "/approve" && method === "POST") {
       const row = { ...(body.row as R) }
       if (!row.transcript) return json({ detail: "Nothing to save" }, 400)

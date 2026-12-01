@@ -41,6 +41,7 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
   const [done, setDone] = useState(false)
   const [muted, setMuted] = useState(false)
   const mutedRef = useRef(false)
+  const talkLang = useRef(lang)   // with "auto", follows the language she is speaking
   const recognition = useRef<SR | null>(null)
   const alive = useRef(true)
   const end = useRef<HTMLDivElement>(null)
@@ -50,27 +51,70 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
     alive.current = false
     recognition.current?.abort()
     window.speechSynthesis?.cancel()
+    audio.current?.pause()
   }, [])
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }) }, [messages, heard])
 
-  const speak = (text: string) => new Promise<void>((resolve) => {
-    if (mutedRef.current || !("speechSynthesis" in window)) return resolve()
+  // ---- HatuaCare's voice. English: a natural voice from the server (Groq Orpheus). Otherwise, or if that fails,
+  // the device's best voice ("Natural", "Enhanced" and "Premium" voices sound far less robotic than the default).
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const silence = () => { window.speechSynthesis?.cancel(); audio.current?.pause() }
+
+  const deviceVoice = (text: string, l: string) => new Promise<void>((resolve) => {
+    if (!("speechSynthesis" in window) || !text) return resolve()
     window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text)
-    u.lang = tag(lang)
-    const v = window.speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(lang === "sw" ? "sw" : "en-"))
+    u.lang = tag(l)
+    const want = l === "sw" ? "sw" : "en"
+    const voices = window.speechSynthesis.getVoices().filter((x) => x.lang.toLowerCase().startsWith(want))
+    const rank = (x: SpeechSynthesisVoice) => (/natural|neural|premium|enhanced|siri/i.test(x.name) ? 0 : /google/i.test(x.name) ? 1 : 2) +
+      (/ke$/i.test(x.lang) ? -0.5 : 0)
+    const v = voices.sort((a, b) => rank(a) - rank(b))[0]
     if (v) u.voice = v
+    u.rate = 1.02
     u.onend = () => resolve(); u.onerror = () => resolve()
-    setStatus("speaking")
     window.speechSynthesis.speak(u)
   })
+
+  const play = (clip: Blob) => new Promise<void>((resolve) => {
+    const a = (audio.current ??= new Audio())
+    const url = URL.createObjectURL(clip)
+    a.src = url
+    a.onended = a.onerror = a.onpause = () => { URL.revokeObjectURL(url); resolve() }
+    a.play().catch(() => resolve())
+  })
+
+  /** Says it in the natural voice, a sentence or two at a time (the voice takes 200 characters a call). */
+  const naturalVoice = async (text: string): Promise<string> => {
+    const parts = (text.match(/[^.!?]+[.!?]*/g) || [text]).reduce<string[]>((acc, p) => {
+      const last = acc.at(-1)
+      if (last && (last + p).length <= 190) acc[acc.length - 1] = last + p; else acc.push(p.slice(0, 190))
+      return acc
+    }, []).map((p) => p.trim()).filter(Boolean)
+    // ask for every part at once, so the next one is ready when the last one ends
+    const clips = parts.map((p) => fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: p }) })
+      .then((r) => (r.ok ? r.blob() : null)).catch(() => null))
+    for (let i = 0; i < parts.length; i++) {
+      const clip = await clips[i]
+      if (!clip) return parts.slice(i).join(" ")   // the rest goes to the device's voice
+      await play(clip)
+    }
+    return ""
+  }
+
+  const speak = async (text: string, l: string, natural: boolean) => {
+    if (mutedRef.current) return
+    setStatus("speaking")
+    const rest = natural && l !== "sw" ? await naturalVoice(text) : text
+    if (rest && !mutedRef.current) await deviceVoice(rest, l)
+  }
 
   // one answer from the phone's speech recognition; "" when she said nothing
   const listenOnce = () => new Promise<string>((resolve) => {
     const Ctor = speechRecognition()
     if (!Ctor) return resolve("")
     const r = new Ctor()
-    r.lang = tag(lang); r.continuous = false; r.interimResults = true
+    r.lang = tag(lang || talkLang.current); r.continuous = false; r.interimResults = true
     let text = ""
     r.onresult = (e) => {
       text = Array.from(e.results).map((x) => x[0].transcript).join(" ").trim()
@@ -107,7 +151,8 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
     setMessages(after); setMissing(reply.missing); setDone(reply.done)
     if (reply.row) onPreview(reply.row)
     if (reply.done && reply.row) onDone(reply.row)
-    await speak(reply.say)
+    if (reply.lang) talkLang.current = reply.lang
+    await speak(reply.say, reply.lang || lang, reply.voice !== false)
     if (!alive.current || my !== turnNo.current) return
     setStatus("idle")
     if (!reply.done && handsFree) await listenAndSend()
@@ -125,7 +170,7 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
   const start = () => { convo.current = { messages: [], state: null }; setDone(false); void send("") }
 
   const tapMic = async () => {
-    if (status === "speaking") { window.speechSynthesis.cancel(); return }
+    if (status === "speaking") { silence(); return }
     if (status === "listening") { recognition.current?.stop(); return }
     if (voiceReady) {
       if (status === "recording") {
@@ -150,7 +195,7 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
   const stop = () => {
     turnNo.current++
     recognition.current?.abort()
-    window.speechSynthesis?.cancel()
+    silence()
     if (status === "recording") void voice.stop()
     setStatus("idle")
   }
@@ -204,7 +249,7 @@ export function TalkCard({ ward, lang, voiceReady, onPreview, onDone }: {
         <Button type="submit" size="icon" variant="outline" className="size-11 shrink-0" disabled={busy || done || !typed.trim()} aria-label="Send">
           <ArrowUp />
         </Button>
-        <Button type="button" size="icon" variant="ghost" className="size-11 shrink-0" onClick={() => { mutedRef.current = !muted; setMuted(!muted); window.speechSynthesis?.cancel() }}
+        <Button type="button" size="icon" variant="ghost" className="size-11 shrink-0" onClick={() => { mutedRef.current = !muted; setMuted(!muted); silence() }}
           aria-label={muted ? "Speak the questions" : "Don't speak the questions"}>
           {muted ? <VolumeX /> : <Volume2 />}
         </Button>

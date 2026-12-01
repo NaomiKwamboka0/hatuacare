@@ -208,9 +208,10 @@ export const advisorApi = {
 }
 
 // Talk it through: HatuaCare asks for the empty columns, one or two at a time, until the row is complete.
-export interface TalkState { skipped: string[]; asked: string; warned: string[] }
+export interface TalkState { skipped: string[]; asked: string; warned: string[]; labels: string[]; lang: string }
 export interface TalkReply {
   say: string; done: boolean; row: Row | null; missing: string[]; state: TalkState; ai: boolean; model?: string
+  lang?: "en" | "sw"; voice?: boolean
 }
 export const talkApi = {
   turn: (messages: ChatMsg[], ward: string, lang: string, state: TalkState | null) =>

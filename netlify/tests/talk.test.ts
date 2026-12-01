@@ -83,3 +83,36 @@ test("the Kardex note leaves out answers that only steer the conversation", asyn
   assert.equal((t.row as any).notes, "bed 3, IP 7001, pulse 80")
   assert.deepEqual((await turn([], "", "", {})).missing, ["bed", "IP number"])
 })
+
+test("your screenshot: number words and bare answers are understood, with a friendly reply", async () => {
+  delete process.env.GROQ_API_KEY
+  const hi = await turn([], "", "", {})
+  const a = await turn([bot(hi.say), user("Bed number two")], "", "", hi.state)
+  assert.equal((a.row as any).bed, "2")
+  assert.match(a.say, /^(Got it|Okay|Thanks|Noted), bed 2\. And the IP number\?$/)
+  const b = await turn([bot(hi.say), user("the number two")], "", "", hi.state)    // a bare answer to "Which bed?"
+  assert.equal((b.row as any).bed, "2")
+  const c = await turn([bot(hi.say), user("two")], "", "", hi.state)
+  assert.equal((c.row as any).bed, "2")
+  const ip = await turn([bot(hi.say), user("two"), bot(c.say), user("two zero two three one")], "", "", c.state)
+  assert.equal((ip.row as any).patient_ref, "20231")
+  const bp = await turn([bot(hi.say), user("two"), bot(c.say), user("two zero two three one"), bot(ip.say), user("one sixty eight over one twelve")], "", "", ip.state)
+  assert.equal((bp.row as any).bp_systolic, 168); assert.equal((bp.row as any).bp_diastolic, 112)
+  assert.match(bp.say, /^Warning: Severe hypertension.*BP 168 over 112\. And the pulse\?$/)
+})
+
+test("when nothing is understood it says so and gives an example, not the same question again", async () => {
+  delete process.env.GROQ_API_KEY
+  const t = await turn([bot("Which bed is this?"), user("hmm wait")], "", "", { asked: "bed" })
+  assert.match(t.say, /^Sorry, .* Which bed is this\? For example, "bed 4"\.$/)
+})
+
+test("Kiswahili is picked up from her words, numbers and all", async () => {
+  delete process.env.GROQ_API_KEY
+  const t = await turn([user("kitanda nne, namba ya IP 5512, presha mia moja ishirini juu ya themanini")], "", "", {})
+  assert.equal(t.lang, "sw")
+  assert.equal((t.row as any).bed, "4"); assert.equal((t.row as any).bp_systolic, 120)
+  assert.match(t.say, /^(Sawa|Asante|Nimeandika|Poa), kitanda 4, IP 5512, presha 120 juu ya 80\. Na mapigo ya moyo\?$/)
+  const temp = await turn([user("kitanda nne, IP 5512, presha 120 juu ya 80, mapigo 80"), bot("Joto ni ngapi?"), user("thelathini na saba nukta mbili")], "", "", { ...t.state, asked: "temp_c" })
+  assert.equal((temp.row as any).temp_c, 37.2)
+})
