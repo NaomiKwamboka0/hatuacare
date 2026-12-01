@@ -56,13 +56,13 @@ export function SignIn({ onSignedIn, start = "email", onBack }: { onSignedIn: (n
 
   useEffect(() => () => window.clearInterval(timer.current), [])
 
-  // while blocked, check every 10 s whether the admin said yes
+  // while paused or blocked, check every 10 s whether the pause ended or the admin said yes
   useEffect(() => {
     if (step !== "blocked") return
     const t = window.setInterval(async () => {
       const r = await fetch(`/api/auth/state?email=${encodeURIComponent(email)}`).then((x) => x.json()).catch(() => null)
       if (r?.status === "Active") {
-        setStep("email"); setMsg("The admin has let you back in. Ask for a new code."); setTries(3)
+        setStep("email"); setMsg("You can sign in again. Ask for a new code."); setTries(3)
       }
     }, 10_000)
     return () => window.clearInterval(t)
@@ -261,9 +261,9 @@ export function SignIn({ onSignedIn, start = "email", onBack }: { onSignedIn: (n
                 <Lock className="size-6" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold">You're blocked for now</h2>
+                <h2 className="text-lg font-semibold">Sign-in is paused</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Three wrong codes. We've emailed the admin to ask if you can come back in. This page opens again by itself when they say yes.
+                  Three wrong codes, so sign-in is paused for 15 minutes. We've told the admin. This page opens again by itself when the pause ends or the admin lets you in.
                 </p>
               </div>
               <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">

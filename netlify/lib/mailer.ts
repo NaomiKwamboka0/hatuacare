@@ -6,13 +6,14 @@
 
 export type Mail = { to: string; toName?: string; subject: string; html: string; text: string }
 
-const sender = () => process.env.MAIL_FROM || process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com"
+const sender = () => process.env.MAIL_FROM || process.env.HATUA_ADMIN_EMAIL || ""
 const senderName = () => process.env.MAIL_FROM_NAME || "HatuaCare"
 
 export const mailReady = () => Boolean(process.env.BREVO_API_KEY || process.env.RESEND_API_KEY)
 
 export async function sendMail(m: Mail): Promise<string> {
-  if (process.env.BREVO_API_KEY) {
+  if (process.env.BREVO_API_KEY && !sender()) console.error("[HatuaCare] Brevo needs MAIL_FROM (or HATUA_ADMIN_EMAIL) as the sender address.")
+  else if (process.env.BREVO_API_KEY) {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
@@ -55,9 +56,9 @@ export function adminMail(admin: string, who: { email: string; name?: string; ro
   const label = `${esc(who.name || who.email)}${who.role ? ` (${esc(who.role)})` : ""}`
   return {
     to: admin, subject: `Unblock ${who.name || who.email} on HatuaCare?`,
-    text: `${who.name || who.email} <${who.email}> typed three wrong codes at ${who.at} and is blocked.\n\nLet them back in: ${yes}\nKeep them blocked: ${no}`,
-    html: card(`<p><b>${label}</b> typed three wrong sign-in codes at ${esc(who.at)} and is now blocked.</p>
-      <p style="color:#6B7280;font-size:13px">${esc(who.email)}</p><p>Let them back in?</p>
+    text: `${who.name || who.email} <${who.email}> typed three wrong codes at ${who.at}. Sign-in is paused for 15 minutes.\n\nLet them back in now: ${yes}\nKeep them out (and sign them out everywhere): ${no}`,
+    html: card(`<p><b>${label}</b> typed three wrong sign-in codes at ${esc(who.at)}. Sign-in is paused for 15 minutes.</p>
+      <p style="color:#6B7280;font-size:13px">${esc(who.email)}</p><p>Let them back in now? If this wasn't them, choose No: it keeps them out and signs them out on every phone.</p>
       <a href="${yes}" style="display:inline-block;background:#3730A3;color:#fff;padding:10px 22px;border-radius:8px;text-decoration:none;margin-right:8px">Yes, unblock</a>
       <a href="${no}" style="display:inline-block;background:#fff;color:#B91C1C;border:1px solid #FCA5A5;padding:10px 22px;border-radius:8px;text-decoration:none">No, keep blocked</a>`),
   }

@@ -982,6 +982,28 @@ async function del(key2) {
   }
   mem.delete(key2);
 }
+var queues = /* @__PURE__ */ new Map();
+function oneAtATime(key2, fn) {
+  const run = (queues.get(key2) || Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => void 0);
+  queues.set(key2, tail);
+  tail.then(() => {
+    if (queues.get(key2) === tail) queues.delete(key2);
+  });
+  return run;
+}
+async function incr(key2, ttlSeconds) {
+  if (redis()) {
+    const n = Number(await cmd(["INCR", key2]));
+    if (n === 1) await cmd(["EXPIRE", key2, ttlSeconds]);
+    return n;
+  }
+  return oneAtATime(key2, async () => {
+    const n = await getJSON(key2, 0) + 1;
+    await setJSON(key2, n);
+    return n;
+  });
+}
 
 // netlify/lib/sheet.ts
 var KEEP = 3e3;
@@ -1607,17 +1629,24 @@ async function build(notes, ledger, cat, now2 = nowLocal()) {
       });
     }
   }
-  const done = await getJSON("alerts-done", {});
+  const done = await getJSON(stateKey("alerts-done"), {});
   const order = { urgent: 0, action: 1, info: 2 };
   return out.filter((a) => !(a.id in done)).sort((a, b) => order[a.level] - order[b.level]);
 }
+var stateKey = (name) => {
+  const w = curWs();
+  return w ? `ws:${w.id}:${name}` : name;
+};
+var KEEP_STATE = 500;
+var newest = (o) => Object.fromEntries(Object.entries(o).slice(-KEEP_STATE));
 async function markDone(alertId, by) {
-  const done = await getJSON("alerts-done", {});
+  if (!/^[\w-]{1,64}$/.test(alertId)) return;
+  const done = await getJSON(stateKey("alerts-done"), {});
   done[alertId] = { by, at: nowLocal() };
-  await setJSON("alerts-done", done);
+  await setJSON(stateKey("alerts-done"), newest(done));
 }
 async function notifyTeam(alerts) {
-  const sent = await getJSON("alerts-sent", {});
+  const sent = await getJSON(stateKey("alerts-sent"), {});
   const fresh = alerts.filter((a) => a.level === "urgent" && !(a.id in sent));
   if (!fresh.length) return { notified: 0 };
   if (!linked()) return { notified: 0, pending: fresh.length };
@@ -1632,7 +1661,7 @@ async function notifyTeam(alerts) {
       Why: a.why
     })));
     for (const a of fresh) sent[a.id] = nowLocal();
-    await setJSON("alerts-sent", sent);
+    await setJSON(stateKey("alerts-sent"), newest(sent));
     return { notified: fresh.length };
   } catch {
     return { notified: 0, pending: fresh.length };
@@ -1646,11 +1675,12 @@ import { createHmac, randomBytes as randomBytes2, randomInt, timingSafeEqual } f
 var siteUrl = () => process.env.URL || process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://hatuacare.netlify.app");
 
 // netlify/lib/mailer.ts
-var sender = () => process.env.MAIL_FROM || process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com";
+var sender = () => process.env.MAIL_FROM || process.env.HATUA_ADMIN_EMAIL || "";
 var senderName = () => process.env.MAIL_FROM_NAME || "HatuaCare";
 var mailReady = () => Boolean(process.env.BREVO_API_KEY || process.env.RESEND_API_KEY);
 async function sendMail(m) {
-  if (process.env.BREVO_API_KEY) {
+  if (process.env.BREVO_API_KEY && !sender()) console.error("[HatuaCare] Brevo needs MAIL_FROM (or HATUA_ADMIN_EMAIL) as the sender address.");
+  else if (process.env.BREVO_API_KEY) {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
@@ -1704,12 +1734,12 @@ function adminMail(admin2, who, yes, no) {
   return {
     to: admin2,
     subject: `Unblock ${who.name || who.email} on HatuaCare?`,
-    text: `${who.name || who.email} <${who.email}> typed three wrong codes at ${who.at} and is blocked.
+    text: `${who.name || who.email} <${who.email}> typed three wrong codes at ${who.at}. Sign-in is paused for 15 minutes.
 
-Let them back in: ${yes}
-Keep them blocked: ${no}`,
-    html: card(`<p><b>${label}</b> typed three wrong sign-in codes at ${esc2(who.at)} and is now blocked.</p>
-      <p style="color:#6B7280;font-size:13px">${esc2(who.email)}</p><p>Let them back in?</p>
+Let them back in now: ${yes}
+Keep them out (and sign them out everywhere): ${no}`,
+    html: card(`<p><b>${label}</b> typed three wrong sign-in codes at ${esc2(who.at)}. Sign-in is paused for 15 minutes.</p>
+      <p style="color:#6B7280;font-size:13px">${esc2(who.email)}</p><p>Let them back in now? If this wasn't them, choose No: it keeps them out and signs them out on every phone.</p>
       <a href="${yes}" style="display:inline-block;background:#3730A3;color:#fff;padding:10px 22px;border-radius:8px;text-decoration:none;margin-right:8px">Yes, unblock</a>
       <a href="${no}" style="display:inline-block;background:#fff;color:#B91C1C;border:1px solid #FCA5A5;padding:10px 22px;border-radius:8px;text-decoration:none">No, keep blocked</a>`)
   };
@@ -1757,19 +1787,34 @@ async function register(b) {
   await setJSON(`reg:${email}`, { name, role, ws: id2 });
   return { ok: true };
 }
-async function addStaff(ws, people) {
+async function addStaff(ws, people, isTaken) {
   const added = [];
   for (const p of people.slice(0, 30)) {
     const email = em(String(p.email));
     if (!/^\S+@\S+\.\S+$/.test(email) || email === ws.owner) continue;
     if (await getReg(email)) continue;
-    await setJSON(`reg:${email}`, { name: clean(p.name, 60) || email.split("@")[0], role: ROLES.includes(String(p.role)) ? String(p.role) : "Nurse", ws: ws.id });
+    if (await getJSON(`uws:${email}`, null)) continue;
+    if (await isTaken(email)) continue;
+    await setJSON(`reg:${email}`, { name: clean(p.name, 60) || email.split("@")[0], role: ROLES.includes(String(p.role)) ? String(p.role) : "Nurse", ws: ws.id, invited: true });
     await setJSON(`uws:${email}`, ws.id);
     const list = await getJSON(`staff:${ws.id}`, []);
     await setJSON(`staff:${ws.id}`, [...list, email]);
     added.push(email);
   }
   return added;
+}
+async function acceptInvite(email) {
+  const reg = await getReg(email);
+  if (reg?.invited) await setJSON(`reg:${em(email)}`, { ...reg, invited: false });
+}
+async function dropInvite(email) {
+  email = em(email);
+  const reg = await getReg(email);
+  if (!reg?.invited) return;
+  const list = await getJSON(`staff:${reg.ws}`, []);
+  await setJSON(`staff:${reg.ws}`, list.filter((e) => e !== email));
+  await del(`reg:${email}`);
+  await del(`uws:${email}`);
 }
 async function staffOf(ws) {
   const list = await getJSON(`staff:${ws.id}`, []);
@@ -1825,14 +1870,25 @@ var publicWs = (ws) => ({
 var CODE_TTL = 60;
 var MAX_TRIES = 3;
 var RESEND_GAP = 20;
+var LOCK_MINUTES = 15;
+var ADMIN_NOTICE_GAP = 3600;
 var SESSION_TTL = 12 * 3600;
-var key = () => process.env.HATUA_SESSION_KEY || process.env.HATUA_SHEET_SECRET || "hatuacare-dev-only";
-var admin = () => process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com";
+var randomKey = "";
+var key = () => {
+  const k = process.env.HATUA_SESSION_KEY || process.env.HATUA_SHEET_SECRET;
+  if (k) return k;
+  if (!randomKey) {
+    randomKey = randomBytes2(32).toString("hex");
+    console.warn("[HatuaCare] HATUA_SESSION_KEY isn't set. Using a random key: set it so sign-ins survive a restart.");
+  }
+  return randomKey;
+};
+var admin = () => normEmail(process.env.HATUA_ADMIN_EMAIL || "");
 var hmac = (s) => createHmac("sha256", key()).update(s).digest("hex");
 var now = () => Date.now() / 1e3;
 var DEMO_EMAIL = (process.env.HATUA_DEMO_EMAIL || "strangers@gmail.com").trim().toLowerCase();
 var DEMO_CODE = "000000";
-var isDemo = (e) => e.trim().toLowerCase() === DEMO_EMAIL;
+var isDemo = (e) => String(e || "").trim().toLowerCase() === DEMO_EMAIL;
 async function ensureDemo() {
   if (await getReg(DEMO_EMAIL)) return;
   const r = await register({ email: DEMO_EMAIL, name: "Demo nurse", role: "Nurse in-charge", facility: "Demo Hospital (example data)", county: "Machakos", level: "Level 5 county referral" });
@@ -1853,8 +1909,12 @@ function normPhone(p) {
   if (d.length === 9 && "71".includes(d[0])) d = "254" + d;
   return d ? "+" + d : "";
 }
+function envUsers() {
+  return [admin(), ...(process.env.HATUA_ALLOWED_EMAILS || "").split(",")].map(normEmail).filter((e) => e.includes("@"));
+}
+var isEnvUser = (email) => envUsers().includes(normEmail(email));
 function alwaysAllowed() {
-  return [admin(), ...(process.env.HATUA_ALLOWED_EMAILS || "").split(","), process.env.HATUA_DEMO_EMAIL || ""].map(normEmail).filter((e) => e.includes("@"));
+  return [...envUsers(), normEmail(process.env.HATUA_DEMO_EMAIL || "")].filter((e) => e.includes("@"));
 }
 async function findUser(email) {
   email = normEmail(email);
@@ -1866,7 +1926,7 @@ async function findUser(email) {
   if (linked()) {
     const users = await readTab("Users");
     const row = users.find((u) => normEmail(String(u.Email || "")) === email);
-    if (row) return row;
+    if (row) return await getJSON(`status:${email}`, "") === "Blocked" ? { ...row, Status: "Blocked" } : row;
   }
   if (alwaysAllowed().includes(email)) {
     return {
@@ -1883,6 +1943,21 @@ async function findUser(email) {
   return null;
 }
 var isBlocked = (u) => String(u.Status || "").toLowerCase() === "blocked";
+async function pausedFor(email) {
+  const until = await getJSON(`lock:${email}`, 0);
+  return Math.max(0, Math.ceil(until - now()));
+}
+var pausedMsg = (secs) => {
+  const m = Math.max(1, Math.ceil(secs / 60));
+  return {
+    ok: false,
+    reason: "blocked",
+    tries_left: 0,
+    wait: secs,
+    message: `Three wrong codes, so sign-in is paused for ${m} more minute${m === 1 ? "" : "s"}. The admin has been told and can let you in sooner.`
+  };
+};
+var BLOCKED = { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
 async function sendSms(phone, text) {
   const user = process.env.AT_USERNAME, apiKey = process.env.AT_API_KEY;
   if (!user || !apiKey) return false;
@@ -1909,8 +1984,10 @@ async function requestCode(emailIn) {
   const key2 = normEmail(emailIn);
   const u = await findUser(key2);
   if (!u) return { ok: false, reason: "unknown", message: "There's no account for this email yet. Choose Create account, or ask your in-charge to invite you." };
-  if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
+  if (isBlocked(u)) return BLOCKED;
   if (isDemo(key2)) return { ok: true, expires_in: CODE_TTL, via: "device", to: "", tries_left: MAX_TRIES, dev_code: DEMO_CODE, demo: true };
+  const paused = await pausedFor(key2);
+  if (paused) return pausedMsg(paused);
   const prev = await getJSON(`code:${key2}`, null);
   if (prev && now() - prev.sent_at < RESEND_GAP)
     return { ok: false, reason: "wait", wait: Math.ceil(RESEND_GAP - (now() - prev.sent_at)), message: "A code was just sent. Wait a few seconds." };
@@ -1941,61 +2018,66 @@ async function verify(emailIn, codeIn) {
   const key2 = normEmail(emailIn);
   const u = await findUser(key2);
   if (!u) return { ok: false, reason: "unknown", message: "This email isn't on the staff list." };
-  if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
+  if (isBlocked(u)) return BLOCKED;
   if (isDemo(key2)) {
     if (String(codeIn).replace(/\D/g, "") === DEMO_CODE) return { ok: true, session: makeSession(u), name: String(u.Name || ""), role: String(u.Role || "") };
     return { ok: false, reason: "wrong", tries_left: MAX_TRIES, message: "That code is wrong. For the demo, the code is 000000." };
   }
+  const paused = await pausedFor(key2);
+  if (paused) return pausedMsg(paused);
+  const t = await incr(`tries:${key2}`, LOCK_MINUTES * 60);
+  if (t > MAX_TRIES) return pausedMsg(LOCK_MINUTES * 60);
   const p = await getJSON(`code:${key2}`, null);
-  const tries = await getJSON(`tries:${key2}`, 0);
   if (!p || now() > p.expires) {
     await del(`code:${key2}`);
-    return { ok: false, reason: "expired", message: "That code has expired. Ask for a new one.", tries_left: MAX_TRIES - tries };
+    return { ok: false, reason: "expired", message: "That code has expired. Ask for a new one.", tries_left: MAX_TRIES - t };
   }
   const given = hmac(`${key2}:${String(codeIn).replace(/\D/g, "")}`);
   if (timingSafeEqual(Buffer.from(given), Buffer.from(p.hash))) {
     await del(`code:${key2}`);
     await del(`tries:${key2}`);
+    await acceptInvite(key2);
     return { ok: true, session: makeSession(u), name: String(u.Name || ""), role: String(u.Role || "") };
   }
-  const t = tries + 1;
   const left = MAX_TRIES - t;
-  if (left > 0) {
-    await setJSON(`tries:${key2}`, t);
-    return { ok: false, reason: "wrong", tries_left: left, message: `That code is wrong. ${left} ${left === 1 ? "try" : "tries"} left.` };
-  }
+  if (left > 0) return { ok: false, reason: "wrong", tries_left: left, message: `That code is wrong. ${left} ${left === 1 ? "try" : "tries"} left.` };
   await del(`code:${key2}`);
   await del(`tries:${key2}`);
-  await block(u);
-  return {
-    ok: false,
-    reason: "blocked",
-    tries_left: 0,
-    message: "Three wrong codes, so you're blocked for now. We've emailed the admin to let you back in."
-  };
+  await pause(u);
+  return pausedMsg(LOCK_MINUTES * 60);
 }
-async function block(u) {
+async function pause(u) {
   const email = normEmail(String(u.Email));
+  await setJSON(`lock:${email}`, now() + LOCK_MINUTES * 60);
+  const to = admin();
+  if (!to || now() - await getJSON(`notice:${email}`, 0) < ADMIN_NOTICE_GAP) return;
+  await setJSON(`notice:${email}`, now());
   const token = randomBytes2(18).toString("base64url");
-  if (u._builtin) {
-    await setJSON(`status:${email}`, "Blocked");
-    await setJSON(`demo-token:${token}`, email);
-  }
+  await setJSON(`demo-token:${token}`, email);
   const at = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 16).replace("T", " ");
+  const decideUrl = `${siteUrl()}/api/auth/decide`;
   if (mailReady()) {
     try {
-      if (!u._builtin && linked()) await post({ action: "set_user", email, status: "Blocked", token });
-      const base = !u._builtin && linked() ? `${process.env.HATUA_SHEET_WEBHOOK}?action=decide&` : `${siteUrl()}/api/auth/decide?`;
-      const link = (c) => `${base}choice=${c}&token=${encodeURIComponent(token)}`;
-      if (await sendMail(adminMail(admin(), { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link("yes"), link("no")))) return;
+      const link = (c) => `${decideUrl}?choice=${c}&token=${encodeURIComponent(token)}`;
+      if (await sendMail(adminMail(to, { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link("yes"), link("no")))) return;
     } catch (e) {
       console.error("[HatuaCare] couldn't email the admin:", e);
     }
   }
   if (!linked()) return;
   try {
-    const decide_url = u._builtin ? `${siteUrl()}/api/auth/decide` : "";
-    await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token, decide_url, at });
+    await post({
+      action: "ask_admin",
+      admin: to,
+      email,
+      phone: u.Phone || "",
+      name: u.Name || "",
+      role: u.Role || "",
+      token,
+      decide_url: decideUrl,
+      at,
+      lock_only: true
+    });
   } catch (e) {
     console.error("[HatuaCare] couldn't ask the admin:", e);
   }
@@ -2004,12 +2086,21 @@ async function demoDecide(token, choice) {
   const phone = await getJSON(`demo-token:${token}`, null);
   if (!phone) return null;
   await del(`demo-token:${token}`);
-  await setJSON(`status:${phone}`, choice === "yes" ? "Active" : "Blocked");
+  if (choice === "yes") {
+    await setJSON(`status:${phone}`, "Active");
+    await del(`lock:${phone}`);
+    await del(`tries:${phone}`);
+  } else await setJSON(`status:${phone}`, "Blocked");
   return phone;
 }
 async function status(email) {
   const u = await findUser(email);
-  return u ? String(u.Status || "Active") : "Unknown";
+  if (!u) return "Unknown";
+  if (isBlocked(u) || await pausedFor(normEmail(email))) return "Blocked";
+  return String(u.Status || "Active");
+}
+async function revoked(email) {
+  return await getJSON(`status:${normEmail(email)}`, "Active") === "Blocked";
 }
 function makeSession(u) {
   const body = `${normEmail(String(u.Email || ""))}|${u.Name || ""}|${u.Role || ""}|${Math.floor(now()) + SESSION_TTL}`;
@@ -2026,6 +2117,13 @@ function readSession(token) {
 }
 async function knownEmail(email) {
   return Boolean(await findUser(email));
+}
+async function onlyInvited(email) {
+  email = normEmail(email);
+  const reg = await getReg(email);
+  if (!reg?.invited || isDemo(email) || isEnvUser(email)) return false;
+  if (linked() && (await readTab("Users")).some((u) => normEmail(String(u.Email || "")) === email)) return false;
+  return true;
 }
 
 // netlify/lib/schema.ts
@@ -2534,10 +2632,12 @@ async function load(parts) {
   return { notes, ledger, cat };
 }
 var api_default = async (req, _ctx) => {
+  const path = new URL(req.url).pathname.replace(/^\/api/, "") || "/";
   const early = readSession(cookie(req, COOKIE));
-  const ws = early ? await wsForEmail(early.email) : null;
+  const ws = early && !path.startsWith("/auth/") && !isEnvUser(early.email) ? await wsForEmail(early.email) : null;
   return runWs(ws, () => handle(req, ws));
 };
+var SIGNED_OUT = `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`;
 async function handle(req, ws) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, "") || "/";
@@ -2568,7 +2668,9 @@ async function handle(req, ws) {
     if (path === "/auth/request" && method === "POST") return json(await requestCode(String(body.email || body.phone || "")));
     if (path === "/auth/register" && method === "POST") {
       const email = String(body.email || "");
-      if (await knownEmail(email)) return json({ ok: false, reason: "exists", message: "This email already has an account. Choose Sign in." });
+      const invitedOnly = await onlyInvited(email);
+      if (!invitedOnly && await knownEmail(email)) return json({ ok: false, reason: "exists", message: "This email already has an account. Choose Sign in." });
+      if (invitedOnly) await dropInvite(email);
       const r = await register(body);
       if (!r.ok) return json(r);
       return json(await requestCode(email));
@@ -2586,9 +2688,10 @@ async function handle(req, ws) {
     if (path === "/auth/me") {
       if (!authOn) return json({ signed_in: true, name: "Demo", role: "", auth: false });
       const s = readSession(cookie(req, COOKIE));
+      if (s && await revoked(s.email)) return json({ signed_in: false, auth: true }, 200, { "Set-Cookie": SIGNED_OUT });
       return json({ signed_in: Boolean(s), ...s || {}, auth: true });
     }
-    if (path === "/auth/logout") return json({ ok: true }, 200, { "Set-Cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure` });
+    if (path === "/auth/logout" && method === "POST") return json({ ok: true }, 200, { "Set-Cookie": SIGNED_OUT });
     if (path === "/auth/state") return json({ status: await status(url.searchParams.get("email") || "") });
     if (path === "/auth/decide") {
       const phone = await demoDecide(url.searchParams.get("token") || "", url.searchParams.get("choice") || "");
@@ -2597,6 +2700,7 @@ async function handle(req, ws) {
     }
     const me = readSession(cookie(req, COOKIE));
     if (authOn && !me) return json({ detail: "Please sign in" }, 401);
+    if (authOn && me && await revoked(me.email)) return json({ detail: "Please sign in" }, 401, { "Set-Cookie": SIGNED_OUT });
     const who = me?.role || "Nurse";
     if (path === "/transcribe") {
       const jarvis = process.env.OPENJARVIS_URL;
@@ -2656,6 +2760,7 @@ async function handle(req, ws) {
     if (path.startsWith("/onboard/") && method === "POST") {
       if (!ws) return json({ detail: "This workspace was set up by the admin." }, 400);
       if (ws.owner !== me?.email) return json({ detail: "Only the person who set up the facility can change this." }, 403);
+      if (isDemo(me?.email)) return json({ detail: "The demo is shared by every visitor, so its set-up can't be changed. Create an account for your facility to try set-up." }, 403);
       const step = path.slice("/onboard/".length);
       if (step === "facility") {
         ws.facility = String(body.facility || ws.facility).replace(/[<>]/g, "").trim().slice(0, 80) || ws.facility;
@@ -2678,7 +2783,7 @@ async function handle(req, ws) {
         ws.secret = "";
         ws.steps.sheet = true;
       } else if (step === "team") {
-        const added = await addStaff(ws, body.people || []);
+        const added = await addStaff(ws, body.people || [], (e) => runWs(null, () => knownEmail(e)));
         ws.steps.team = true;
         await saveWs(ws);
         return json({ ok: true, added, ...publicWs(ws), staff: await staffOf(ws) });

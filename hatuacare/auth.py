@@ -32,7 +32,7 @@ CODE_TTL = 60          # seconds a code is valid
 MAX_TRIES = 3          # wrong codes before a block
 RESEND_GAP = 20        # seconds before another code can be sent
 SESSION_TTL = 12 * 3600
-ADMIN_EMAIL = os.environ.get("HATUA_ADMIN_EMAIL", "ateidiana@gmail.com")
+ADMIN_EMAIL = os.environ.get("HATUA_ADMIN_EMAIL", "")
 
 USER_COLS = ["Name", "Phone", "Email", "Role", "Status", "Code by", "Blocked at", "Decided", "Token"]
 
@@ -90,7 +90,7 @@ def find_user(email: str) -> Optional[dict]:
         for r in rows:
             if norm_email(r.get("Email", "")) == email:
                 return r
-    allowed = {norm_email(ADMIN_EMAIL), *(norm_email(e) for e in os.environ.get("HATUA_ALLOWED_EMAILS", "").split(",") if "@" in e)}
+    allowed = {norm_email(e) for e in [ADMIN_EMAIL, *os.environ.get("HATUA_ALLOWED_EMAILS", "").split(",")] if "@" in e}
     u = _local_users()
     if email in allowed and email not in u:  # the admin (and any allow-listed email) can always sign in
         u[email] = {"Name": "Admin" if email == norm_email(ADMIN_EMAIL) else email.split("@")[0], "Email": email,

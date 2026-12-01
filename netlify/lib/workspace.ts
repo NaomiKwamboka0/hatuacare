@@ -13,7 +13,8 @@ export const NEEDED_TABS = ["Patients", "Supplies", "Items"]
 const em = (e: string) => String(e || "").trim().toLowerCase()
 const clean = (s: unknown, n = 80) => String(s ?? "").replace(/[<>]/g, "").trim().slice(0, n)
 
-export interface Reg { name: string; role: string; ws: string }
+/** invited: true until the person signs in for the first time. An invite that was never used doesn't stop them signing up themselves. */
+export interface Reg { name: string; role: string; ws: string; invited?: boolean }
 export const getReg = (email: string) => getJSON<Reg | null>(`reg:${em(email)}`, null)
 
 export async function wsForEmail(email: string): Promise<Ws | null> {
@@ -40,19 +41,39 @@ export async function register(b: R): Promise<{ ok: boolean; message?: string }>
   return { ok: true }
 }
 
-export async function addStaff(ws: Ws, people: R[]) {
+/** Adds people to this facility. Never takes someone who can already sign in (the admin, the allowed list, the sheet's
+ *  Users tab, a registered account) or who already belongs to a facility: `isTaken` answers for the first group. */
+export async function addStaff(ws: Ws, people: R[], isTaken: (email: string) => Promise<boolean>) {
   const added: string[] = []
   for (const p of people.slice(0, 30)) {
     const email = em(String(p.email))
     if (!/^\S+@\S+\.\S+$/.test(email) || email === ws.owner) continue
-    if (await getReg(email)) continue          // already has an account somewhere
-    await setJSON(`reg:${email}`, { name: clean(p.name, 60) || email.split("@")[0], role: ROLES.includes(String(p.role)) ? String(p.role) : "Nurse", ws: ws.id } satisfies Reg)
+    if (await getReg(email)) continue                                   // already has an account somewhere
+    if (await getJSON<string | null>(`uws:${email}`, null)) continue    // already in a facility
+    if (await isTaken(email)) continue                                  // can already sign in
+    await setJSON(`reg:${email}`, { name: clean(p.name, 60) || email.split("@")[0], role: ROLES.includes(String(p.role)) ? String(p.role) : "Nurse", ws: ws.id, invited: true } satisfies Reg)
     await setJSON(`uws:${email}`, ws.id)
     const list = await getJSON<string[]>(`staff:${ws.id}`, [])
     await setJSON(`staff:${ws.id}`, [...list, email])
     added.push(email)
   }
   return added
+}
+
+/** The first sign-in turns an invite into a real account. */
+export async function acceptInvite(email: string) {
+  const reg = await getReg(email)
+  if (reg?.invited) await setJSON(`reg:${em(email)}`, { ...reg, invited: false } satisfies Reg)
+}
+
+/** Removes an invite that was never used, so the person can sign up their own facility. */
+export async function dropInvite(email: string) {
+  email = em(email)
+  const reg = await getReg(email)
+  if (!reg?.invited) return
+  const list = await getJSON<string[]>(`staff:${reg.ws}`, [])
+  await setJSON(`staff:${reg.ws}`, list.filter((e) => e !== email))
+  await del(`reg:${email}`); await del(`uws:${email}`)
 }
 export async function staffOf(ws: Ws) {
   const list = await getJSON<string[]>(`staff:${ws.id}`, [])

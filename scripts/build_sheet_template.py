@@ -295,7 +295,7 @@ widths(sm, [52, 80])
 # ------------------------------------------------------------------ Users (who can sign in)
 us = wb.create_sheet("Users")
 header(us, ["Name", "Phone", "Email", "Role", "Status", "Code by", "Blocked at", "Decided", "Token"])
-for c, v in enumerate(["Admin", "", "ateidiana@gmail.com", "Admin", "Active", "Email"], 1):
+for c, v in enumerate(["Admin", "", "admin@example.com", "Admin", "Active", "Email"], 1):
     us.cell(row=2, column=c, value=v).font = BODY
 us.cell(row=2, column=3).fill = EDIT
 us.cell(row=4, column=1, value="Add one row per nurse: name and email (that's how they sign in). Phone is only for SMS codes. "

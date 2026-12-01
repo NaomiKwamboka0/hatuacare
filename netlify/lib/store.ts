@@ -57,3 +57,28 @@ export async function del(key: string) {
   } catch { /* ignore */ }
   mem.delete(key)
 }
+
+// Calls for the same key wait their turn inside one running server.
+const queues = new Map<string, Promise<unknown>>()
+function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (queues.get(key) || Promise.resolve()).then(fn, fn)
+  const tail = run.catch(() => undefined)
+  queues.set(key, tail)
+  tail.then(() => { if (queues.get(key) === tail) queues.delete(key) })
+  return run
+}
+
+/** Adds 1 to a counter and returns the new value. On Upstash Redis this is atomic (INCR), so parallel requests
+ *  each get their own number. Netlify Blobs has no atomic add: there it is read-then-write, one at a time per server. */
+export async function incr(key: string, ttlSeconds: number): Promise<number> {
+  if (redis()) {
+    const n = Number(await cmd(["INCR", key]))
+    if (n === 1) await cmd(["EXPIRE", key, ttlSeconds])
+    return n
+  }
+  return oneAtATime(key, async () => {
+    const n = (await getJSON<number>(key, 0)) + 1
+    await setJSON(key, n)
+    return n
+  })
+}

@@ -169,7 +169,7 @@ variables, deploy. Netlify Blobs keeps the sign-in state, so no Redis is needed.
 
 | Variable | What it is |
 |---|---|
-| `HATUA_ADMIN_EMAIL` | Who decides on blocked users (default `ateidiana@gmail.com`) |
+| `HATUA_ADMIN_EMAIL` | Who decides on blocked users. Required: there is no default |
 | `HATUA_SESSION_KEY` | Long random secret that signs sessions and codes |
 | `BREVO_API_KEY`, `MAIL_FROM`, `MAIL_FROM_NAME` | Sends sign-in codes and the admin's Yes or No email. Brevo's free plan allows 300 a day |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis (Vercel) |

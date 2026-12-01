@@ -52,7 +52,7 @@ const server = createServer(async (req, res) => {
   if (b.action === "send_code") return reply({ ok: true })
   if (b.action === "ask_admin" || b.action === "set_user") {
     const u = tabs.Users.rows.find((r) => String(r[2]).toLowerCase() === String(b.email).toLowerCase())!
-    u[4] = "Blocked"; u[8] = b.token
+    if (!b.lock_only) { u[4] = "Blocked"; u[8] = b.token }   // like Code.gs askAdmin_
     return reply({ ok: true })
   }
   const t = tabs[String(b.tab)]
@@ -129,18 +129,18 @@ test("the Advisor asks follow-up questions first, then answers step by step with
 
 test("the admin email can always sign in, even with no row in Users", async () => {
   cookie = ""
-  process.env.HATUA_ADMIN_EMAIL = "ateidiana@gmail.com"
-  const r = await call("/auth/request", { email: "AteiDiana@gmail.com" })
+  process.env.HATUA_ADMIN_EMAIL = "admin@example.com"
+  const r = await call("/auth/request", { email: "Admin@Example.com" })
   assert.equal(r.data.ok, true)
-  const ok = await call("/auth/verify", { email: "ateidiana@gmail.com", code: r.data.dev_code })
+  const ok = await call("/auth/verify", { email: "admin@example.com", code: r.data.dev_code })
   assert.equal(ok.data.ok, true)
   assert.equal(ok.data.role, "Admin")
   assert.equal((await call("/auth/request", { email: "someone@else.com" })).data.reason, "unknown")
 })
 
-test("three wrong codes block and ask the admin", async () => {
+test("three wrong codes pause sign-in and ask the admin, without blocking the Users row", async () => {
   cookie = ""
-  cookie = ""
+  process.env.HATUA_ADMIN_EMAIL = "admin@example.com"
   const r = await call("/auth/request", { email: "w@example.com" })
   const wrong = r.data.dev_code === "000000" ? "111111" : "000000"
   await call("/auth/verify", { email: "w@example.com", code: wrong })
@@ -148,5 +148,8 @@ test("three wrong codes block and ask the admin", async () => {
   const third = await call("/auth/verify", { email: "w@example.com", code: wrong })
   assert.equal(third.data.reason, "blocked")
   assert.equal(sent.at(-1)!.action, "ask_admin")
-  assert.equal(tabs.Users.rows[0][4], "Blocked")
+  assert.equal(sent.at(-1)!.lock_only, true)
+  assert.match(String(sent.at(-1)!.decide_url), /\/api\/auth\/decide$/)
+  assert.equal(tabs.Users.rows[0][4], "Active")   // the pause ends by itself; only the admin's No blocks for good
+  assert.equal((await call("/auth/request", { email: "w@example.com" })).data.reason, "blocked")
 })
