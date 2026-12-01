@@ -10,6 +10,7 @@ import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, 
 import { runWs, type Ws } from "../lib/ctx"
 import { append, linked, readTab, sheetUrl, tabIds } from "../lib/sheet"
 import * as wsLib from "../lib/workspace"
+import * as talk from "../lib/talk"
 import { extractSupplies, loadCatalogue, type Item } from "../lib/supplies"
 import { ORDER, view } from "../lib/views"
 
@@ -127,6 +128,20 @@ async function handle(req: Request, ws: Ws | null) {
       row.next_rows = { Patients: notes.length + 2, Supplies: ledger.length + 2 }
       row.sheet_preview = { Patients: patientToSheet(row), Supplies: supplies.map((x) => supplyToSheet({ ...x })) }
       return json(row)
+    }
+
+    // talk it through: HatuaCare asks for the empty columns, one or two at a time, until the row is complete
+    if (path === "/talk" && method === "POST") {
+      const t = await talk.turn(talk.cleanMessages(body.messages), String(body.ward || "").slice(0, 40), String(body.lang || ""),
+        (body.state && typeof body.state === "object" ? body.state : {}) as Partial<talk.TalkState>)
+      if (t.row) {
+        const row = t.row as R
+        row.facility = ws?.facility || process.env.HATUA_FACILITY || ""
+        row.is_patient_note = true; row.supplies = []
+        row.sheet_preview = { Patients: patientToSheet(row), Supplies: [] }
+        if (t.done) row.next_rows = { Patients: (await load(["notes"])).notes.length + 2 }
+      }
+      return json(t)
     }
 
     if (path === "/approve" && method === "POST") {

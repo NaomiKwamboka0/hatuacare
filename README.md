@@ -95,6 +95,11 @@ nurse, the doctor or the hospital protocol. It runs on Groq's `openai/gpt-oss-12
 
 - **Voice in English and Kiswahili.** The phone's own voice typing works anywhere. On a ward laptop, OpenJarvis runs
   Whisper locally, so no voice has to leave the hospital.
+- **Talk it through.** On the Record tab, HatuaCare can talk with the nurse like a colleague: it asks out loud for
+  each empty column (bed, IP number, BP, pulse and the rest), listens to her answer, says danger signs first, and reads
+  the row back when it is complete. She says *sina* or *none* to skip a column and *basi* to finish. The AI (Groq, the
+  same `GROQ_API_KEY` as the Advisor) only understands her answers: a number is kept only if she said it, and the score
+  and warnings still come from the fixed rules. With no key it asks fixed questions. Nothing is saved until she approves.
 - **Reads the note with fixed word rules, not AI.** It looks for the words nurses use (*kitanda* or bed, *presha* or BP,
   *joto* or temp). The same note always gives the same answer, it works offline, and it costs nothing.
 - **NEWS2 early warning score**, from the Royal College of Physicians chart, plus flags for danger signs: severe BP,
