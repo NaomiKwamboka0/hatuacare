@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { AlertTriangle, Check, HeartPulse, Package, Sparkles, X } from "lucide-react"
+import { AlertTriangle, Check, HeartPulse, MessagesSquare, Mic, Package, Sparkles, X } from "lucide-react"
 
 import AI_Voice from "@/components/kokonutui/ai-voice"
 import { FloatingSheet, type LivePreview } from "@/components/floating-sheet"
@@ -16,6 +16,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useVoice } from "@/hooks/use-voice"
 import { api, type Row, type SupplyEvent } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { TalkCard } from "./talk"
 
 const GROUPS: { title: string; fields: [string, string][] }[] = [
   { title: "Patient", fields: [["bed", "Bed / Kitanda"], ["patient_ref", "IP / hospital no."], ["event", "Event"]] },
@@ -49,6 +51,9 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
   const [listening, setListening] = useState(false)
   const [liveIsNote, setLiveIsNote] = useState(true)
   const inflight = useRef(false)
+  // "talk": HatuaCare asks for each empty column. "once": say the whole note, then check it.
+  const [mode, setMode] = useState<"talk" | "once">("talk")
+  const [talkKey, setTalkKey] = useState(0)
 
   const showLive = (r: Row) => {
     const p = r.sheet_preview as unknown as LivePreview | undefined
@@ -157,6 +162,7 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
       )
       setRow(null)
       setTranscript("")
+      setTalkKey((k) => k + 1)
       window.setTimeout(() => { setLive(null); setLiveState("listening") }, 8000)
     } catch {
       toast.error("Not saved. Try again.")
@@ -187,8 +193,19 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
         <CardHeader>
           <CardTitle>Speak the note</CardTitle>
           <CardDescription>
-            Say the bed and vitals, or the supplies: "tumetumia glavu 8, oxytocin 2 zimeexpire". Use the IP number, never a name.
+            {mode === "talk"
+              ? "HatuaCare asks for each column and fills the row as you answer. Use the IP number, never a name."
+              : <>Say the bed and vitals, or the supplies: "tumetumia glavu 8, oxytocin 2 zimeexpire". Use the IP number, never a name.</>}
           </CardDescription>
+          <div className="mt-2 inline-flex w-fit rounded-lg border bg-muted p-0.5 text-sm" role="group" aria-label="How to record">
+            {([["talk", "Talk it through", MessagesSquare], ["once", "Say it all at once", Mic]] as const).map(([m, label, Icon]) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
+                className={cn("inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium",
+                  mode === m ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                <Icon className="size-4" /> {label}
+              </button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -207,6 +224,13 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
             </div>
           </div>
 
+          {mode === "talk" && (
+            <TalkCard key={talkKey} ward={ward} lang={lang} voiceReady={voiceReady}
+              onPreview={(r) => { showLive(r); setLiveState("writing") }}
+              onDone={(r) => { setRow(r); showLive(r); setLiveState("review") }} />
+          )}
+
+          {mode === "once" && <>
           <div className="rounded-xl border bg-muted/40">
             <AI_Voice
               key={voiceKey}
@@ -229,13 +253,14 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
               onChange={(e) => setTranscript(e.target.value)}
             />
           </div>
+          </>}
         </CardContent>
-        <CardFooter>
+        {mode === "once" && <CardFooter>
           <Button onClick={() => check()} disabled={!transcript.trim() || !!busy}>
             {busy === "check" || busy === "transcribe" ? <Spinner /> : <Sparkles />}
             {busy === "transcribe" ? "Transcribing…" : "Check note"}
           </Button>
-        </CardFooter>
+        </CardFooter>}
       </Card>
 
       {row && (
@@ -324,7 +349,7 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
             <Button onClick={approve} disabled={busy === "save"}>
               {busy === "save" ? <Spinner /> : <Check />} Approve and save
             </Button>
-            <Button variant="ghost" onClick={() => { setRow(null); setLive(null) }}>
+            <Button variant="ghost" onClick={() => { setRow(null); setLive(null); setTalkKey((k) => k + 1) }}>
               <X /> Discard
             </Button>
           </CardFooter>
