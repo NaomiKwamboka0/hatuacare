@@ -80,12 +80,39 @@ stock that will expire first, and the waste and carbon from burning it. Tap a nu
 
 ![Ward summary](docs/screenshots/11-ward-summary.jpg)
 
-**11. The Advisor asks first.** The last tab is an AI helper. Ask it a question and it comes back with one to three
+**11. The Ward sheet tabs.** Stock, Supplies, Patients, Items and Sources show the Google Sheet inside the app. They
+are built to answer one question: what needs me today? Stock puts the worst rows first (out, then order, then too
+much). Each row has one "To do" chip that says what to do, like *Request today* or *Order 63*, with the advice under it
+("Take 468 from Maternity instead of buying"). Rows that are fine show nothing, so the ones that matter stand out.
+
+![Stock tab](docs/screenshots/14-ward-stock.jpg)
+
+On a phone each row becomes a card, so nothing is cut off and nobody has to scroll sideways.
+
+![Stock tab on a phone](docs/screenshots/15-ward-stock-phone.jpg)
+
+How the tables were made easier to read, in plain words:
+
+- **One fact, one cell.** The item and its ward share a cell. Stock and the daily use share a cell.
+- **Only mark what is unusual.** The word "OK" and the word "Used" were on almost every row, so they are gone. Only
+  Received, Expired and Wasted get a label.
+- **Say what to do, not what is wrong.** The alert words start with a verb. Colour is only in a small icon and the
+  words always carry the meaning.
+- **Search, plus one filter.** Stock has a "Needs action only" switch. The rest have search and a ward filter.
+- **No spreadsheet furniture.** The A, B, C letters and row numbers are removed. A small link at the end of each row
+  opens that row in Google Sheets.
+- **Phone first.** Below about 670 px wide each row is a card.
+
+I checked the tables against a table-fixes skill, which is a checklist for data tables. I ran it on the Stock,
+Supplies and Patients tabs, looked at the result at laptop and phone widths, and made the changes in
+`web/src/panels/sheet.tsx`.
+
+**12. The Advisor asks first.** The last tab is an AI helper. Ask it a question and it comes back with one to three
 follow-up questions, with tap-to-answer options.
 
 ![Advisor questions](docs/screenshots/12-advisor-questions.jpg)
 
-**12. Then it answers step by step.** It shows how it worked it out, a short answer, what to double-check, how sure
+**13. Then it answers step by step.** It shows how it worked it out, a short answer, what to double-check, how sure
 it is, and what it used. A yellow banner says plainly that it is an AI, can make mistakes, and does not replace the
 nurse, the doctor or the hospital protocol. It runs on Groq's `openai/gpt-oss-120b` and needs a `GROQ_API_KEY`.
 
