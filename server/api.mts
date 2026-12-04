@@ -1,19 +1,16 @@
-// HatuaCare API on Netlify. One function answers /api/*; the Google Sheet is the database.
-import type { Config, Context } from "@netlify/functions"
-
-import * as advisor from "../lib/advisor"
-import * as alerts from "../lib/alerts"
-import * as auth from "../lib/auth"
-import { extract, nowLocal, toRow } from "../lib/extract"
-import { handover } from "../lib/reports"
-import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "../lib/schema"
-import { runWs, type Ws } from "../lib/ctx"
-import { append, linked, readTab, sheetUrl, tabIds } from "../lib/sheet"
-import * as wsLib from "../lib/workspace"
-import { extractSupplies, loadCatalogue, type Item } from "../lib/supplies"
-import { ORDER, view } from "../lib/views"
-
-export const config: Config = { path: "/api/*" }
+// HatuaCare API. One function answers /api/*; the Google Sheet is the database.
+import * as advisor from "./lib/advisor"
+import * as alerts from "./lib/alerts"
+import * as auth from "./lib/auth"
+import { extract, nowLocal, toRow } from "./lib/extract"
+import { handover } from "./lib/reports"
+import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "./lib/schema"
+import { runWs, type Ws } from "./lib/ctx"
+import { append, linked, readTab, sheetUrl, tabIds } from "./lib/sheet"
+import * as wsLib from "./lib/workspace"
+import * as talk from "./lib/talk"
+import { extractSupplies, loadCatalogue, type Item } from "./lib/supplies"
+import { ORDER, view } from "./lib/views"
 
 type R = Record<string, unknown>
 const COOKIE = "hc_session"
@@ -38,11 +35,15 @@ async function load(parts: ("notes" | "ledger" | "items")[]) {
 }
 
 // Every request runs inside its facility's workspace, so each facility sees only its own wards, rows and Google Sheet.
-export default async (req: Request, _ctx: Context) => {
+// Sign-in (/auth/*) never runs in a facility: who may sign in, and where the code goes, must not depend on a sheet
+// that whoever is asking linked. The admin and HATUA_ALLOWED_EMAILS always use the site's own sheet.
+export default async (req: Request) => {
+  const path = new URL(req.url).pathname.replace(/^\/api/, "") || "/"
   const early = auth.readSession(cookie(req, COOKIE))
-  const ws = early ? await wsLib.wsForEmail(early.email) : null
+  const ws = early && !path.startsWith("/auth/") && !auth.isEnvUser(early.email) ? await wsLib.wsForEmail(early.email) : null
   return runWs(ws, () => handle(req, ws))
 }
+const SIGNED_OUT = `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`
 
 async function handle(req: Request, ws: Ws | null) {
   const url = new URL(req.url)
@@ -65,7 +66,9 @@ async function handle(req: Request, ws: Ws | null) {
     if (path === "/auth/request" && method === "POST") return json(await auth.requestCode(String(body.email || body.phone || "")))
     if (path === "/auth/register" && method === "POST") {
       const email = String(body.email || "")
-      if (await auth.knownEmail(email)) return json({ ok: false, reason: "exists", message: "This email already has an account. Choose Sign in." })
+      const invitedOnly = await auth.onlyInvited(email)
+      if (!invitedOnly && (await auth.knownEmail(email))) return json({ ok: false, reason: "exists", message: "This email already has an account. Choose Sign in." })
+      if (invitedOnly) await wsLib.dropInvite(email)
       const r = await wsLib.register(body)
       if (!r.ok) return json(r)
       return json(await auth.requestCode(email))
@@ -82,9 +85,11 @@ async function handle(req: Request, ws: Ws | null) {
     if (path === "/auth/me") {
       if (!authOn) return json({ signed_in: true, name: "Demo", role: "", auth: false })
       const s = auth.readSession(cookie(req, COOKIE))
+      if (s && (await auth.revoked(s.email))) return json({ signed_in: false, auth: true }, 200, { "Set-Cookie": SIGNED_OUT })
       return json({ signed_in: Boolean(s), ...(s || {}), auth: true })
     }
-    if (path === "/auth/logout") return json({ ok: true }, 200, { "Set-Cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure` })
+    // POST only, so a link or image on another site can't sign people out
+    if (path === "/auth/logout" && method === "POST") return json({ ok: true }, 200, { "Set-Cookie": SIGNED_OUT })
     if (path === "/auth/state") return json({ status: await auth.status(url.searchParams.get("email") || "") })
     if (path === "/auth/decide") {
       const phone = await auth.demoDecide(url.searchParams.get("token") || "", url.searchParams.get("choice") || "")
@@ -95,6 +100,8 @@ async function handle(req: Request, ws: Ws | null) {
     // ---------------------------------------------------------- signed-in routes
     const me = auth.readSession(cookie(req, COOKIE))
     if (authOn && !me) return json({ detail: "Please sign in" }, 401)
+    // the admin chose "No, keep blocked": end this session now, not when the cookie runs out
+    if (authOn && me && (await auth.revoked(me.email))) return json({ detail: "Please sign in" }, 401, { "Set-Cookie": SIGNED_OUT })
     const who = me?.role || "Nurse"
 
     if (path === "/transcribe") {
@@ -117,6 +124,27 @@ async function handle(req: Request, ws: Ws | null) {
       row.next_rows = { Patients: notes.length + 2, Supplies: ledger.length + 2 }
       row.sheet_preview = { Patients: patientToSheet(row), Supplies: supplies.map((x) => supplyToSheet({ ...x })) }
       return json(row)
+    }
+
+    // talk it through: HatuaCare asks for the empty columns, one or two at a time, until the row is complete
+    if (path === "/talk" && method === "POST") {
+      const t = await talk.turn(talk.cleanMessages(body.messages), String(body.ward || "").slice(0, 40), String(body.lang || ""),
+        (body.state && typeof body.state === "object" ? body.state : {}) as Partial<talk.TalkState>)
+      if (t.row) {
+        const row = t.row as R
+        row.facility = ws?.facility || process.env.HATUA_FACILITY || ""
+        row.is_patient_note = true; row.supplies = []
+        row.sheet_preview = { Patients: patientToSheet(row), Supplies: [] }
+        if (t.done) row.next_rows = { Patients: (await load(["notes"])).notes.length + 2 }
+      }
+      return json(t)
+    }
+
+    // HatuaCare's spoken replies in a natural voice (English); the phone's own voice is used when this answers 404
+    if (path === "/speak" && method === "POST") {
+      const audio = await talk.speech(String(body.text || ""))
+      if (!audio) return json({ detail: "No natural voice set up" }, 404)
+      return new Response(audio, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } })
     }
 
     if (path === "/approve" && method === "POST") {
@@ -150,6 +178,8 @@ async function handle(req: Request, ws: Ws | null) {
     if (path.startsWith("/onboard/") && method === "POST") {
       if (!ws) return json({ detail: "This workspace was set up by the admin." }, 400)
       if (ws.owner !== me?.email) return json({ detail: "Only the person who set up the facility can change this." }, 403)
+      // every visitor shares the demo, so one visitor must not rename it, wipe it or point it at their own sheet
+      if (auth.isDemo(me?.email)) return json({ detail: "The demo is shared by every visitor, so its set-up can't be changed. Create an account for your facility to try set-up." }, 403)
       const step = path.slice("/onboard/".length)
       if (step === "facility") {
         ws.facility = String(body.facility || ws.facility).replace(/[<>]/g, "").trim().slice(0, 80) || ws.facility
@@ -168,7 +198,8 @@ async function handle(req: Request, ws: Ws | null) {
       } else if (step === "sheet-skip") {
         ws.webhook = ""; ws.secret = ""; ws.steps.sheet = true
       } else if (step === "team") {
-        const added = await wsLib.addStaff(ws, (body.people as R[]) || [])
+        // checked against the site's own staff list (no facility), so the admin and the Users tab can't be claimed
+        const added = await wsLib.addStaff(ws, (body.people as R[]) || [], (e) => runWs(null, () => auth.knownEmail(e)))
         ws.steps.team = true; await wsLib.saveWs(ws)
         return json({ ok: true, added, ...wsLib.publicWs(ws), staff: await wsLib.staffOf(ws) })
       } else if (step === "sample") {

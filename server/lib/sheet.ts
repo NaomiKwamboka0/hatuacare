@@ -1,6 +1,6 @@
 // The Google Sheet (through its Apps Script) is the live database. Every read goes to the sheet,
 // so an edit made in Google Sheets shows in the app on the next refresh, and the other way round.
-// Until the sheet is linked, rows are kept in Netlify Blobs so the app still works ("Saving on device").
+// Until the sheet is linked, rows are kept in the server store so the app still works ("Saving on device").
 import { curWs } from "./ctx"
 import { getJSON, setJSON } from "./store"
 

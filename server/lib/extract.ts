@@ -127,6 +127,13 @@ export function extract(transcript: string, ward = "", now = nowLocal()): Entry 
   return e
 }
 
+/** Scores an entry again after its readings changed (used by the talk-it-through mode). */
+export function rescore(e: Entry): Entry {
+  e.news_score = news2(e)
+  e.flags = flags(e)
+  return e
+}
+
 export function toRow(e: Entry): Record<string, unknown> {
   return { ...e, medications: e.medications.join("; "), flags: e.flags.join("; ") }
 }

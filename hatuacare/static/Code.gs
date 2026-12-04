@@ -5,7 +5,7 @@
  * 1. In the sheet: Extensions → Apps Script. Paste this file. Save.
  * 2. Project Settings: time zone (GMT+03:00) Nairobi. Script properties:
  *      HATUA_SECRET = any long random text (give the same text to HatuaCare)
- *      ADMIN_EMAIL  = ateidiana@gmail.com  (who decides on blocked users)
+ *      ADMIN_EMAIL  = you@example.com  (who decides on blocked users)
  *      TEAM_EMAILS  = in-charge@…, matron@…  (optional: urgent alerts are emailed here)
  * 2b. Run setup() once (pick it in the toolbar, press Run). It makes the Users tab with you as admin,
  *     and makes HATUA_SECRET for you if it isn't there yet (the log shows it). Then run selfTest().
@@ -98,7 +98,7 @@ function doPost(e) {
 /** Run once from the editor: settings, the Users tab with the admin as the first user, and the tabs HatuaCare writes to. */
 function setup() {
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('ADMIN_EMAIL')) props.setProperty('ADMIN_EMAIL', Session.getEffectiveUser().getEmail() || 'ateidiana@gmail.com');
+  if (!props.getProperty('ADMIN_EMAIL')) props.setProperty('ADMIN_EMAIL', Session.getEffectiveUser().getEmail() || '');
   let made = false;
   if (!props.getProperty('HATUA_SECRET')) {
     props.setProperty('HATUA_SECRET', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
@@ -111,7 +111,7 @@ function setup() {
   sh.getRange('B:B').setNumberFormat('@');   // keep phone numbers as text (+2547…)
   Logger.log('Admin: ' + prop_('ADMIN_EMAIL'));
   Logger.log((made ? 'Made a new HATUA_SECRET. ' : 'HATUA_SECRET was already set. ') +
-    'Copy it from Project Settings → Script properties into Netlify as HATUA_SHEET_SECRET. Never paste it in a chat or a public file.');
+    'Copy it from Project Settings → Script properties into Vercel as HATUA_SHEET_SECRET. Never paste it in a chat or a public file.');
   Logger.log('Next: run selfTest(), then Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone).');
 }
 
@@ -212,7 +212,8 @@ function setUser_(email, status, token) {
 }
 
 function askAdmin_(b) {
-  setUser_(b.email, 'Blocked', b.token);
+  // lock_only: HatuaCare paused sign-in for 15 minutes and decides Yes / No itself, so the Users row stays Active.
+  if (!b.lock_only) setUser_(b.email, 'Blocked', b.token);
   const admin = prop_('ADMIN_EMAIL') || b.admin;
   const url = b.decide_url || ScriptApp.getService().getUrl();
   const sep = b.decide_url ? '?' : '?action=decide&';
@@ -222,12 +223,12 @@ function askAdmin_(b) {
   MailApp.sendEmail({
     to: admin,
     subject: 'HatuaCare: unblock ' + (b.name || b.email) + '?',
-    body: (b.name || b.email) + ' typed a wrong code three times at ' + b.at + ' and is blocked.\n\n' +
+    body: (b.name || b.email) + ' typed a wrong code three times at ' + b.at + (b.lock_only ? '. Sign-in is paused for 15 minutes.\n\n' : ' and is blocked.\n\n') +
           'Yes, unblock: ' + url + sep + 'choice=yes&token=' + b.token + '\n' +
           'No, keep blocked: ' + url + sep + 'choice=no&token=' + b.token,
     htmlBody: card_('Unblock ' + (b.name || 'this person') + '?',
       '<p style="color:#555;margin:0 0 6px"><b>' + (b.name || '') + '</b> ' + (b.role ? '(' + b.role + ') ' : '') +
-      'typed a wrong code three times and is now blocked.</p>' +
+      'typed a wrong code three times' + (b.lock_only ? '. Sign-in is paused for 15 minutes.' : ' and is now blocked.') + '</p>' +
       '<p style="color:#888;font-size:13px;margin:0 0 20px">' + b.email + ' · ' + b.at + '</p>' +
       btn('Yes, let them back in', 'yes', INK, '#ffffff') + btn('No, keep blocked', 'no', '#f1f1f6', '#1d1d2b') +
       '<p style="color:#888;font-size:12px;margin-top:20px">If this wasn\'t them, choose No and check who has their phone.</p>'),

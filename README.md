@@ -122,6 +122,11 @@ nurse, the doctor or the hospital protocol. It runs on Groq's `openai/gpt-oss-12
 
 - **Voice in English and Kiswahili.** The phone's own voice typing works anywhere. On a ward laptop, OpenJarvis runs
   Whisper locally, so no voice has to leave the hospital.
+- **Talk it through.** On the Record tab, HatuaCare can talk with the nurse like a colleague: it asks out loud for
+  each empty column (bed, IP number, BP, pulse and the rest), listens to her answer, says danger signs first, and reads
+  the row back when it is complete. She says *sina* or *none* to skip a column and *basi* to finish. The AI (Groq, the
+  same `GROQ_API_KEY` as the Advisor) only understands her answers: a number is kept only if she said it, and the score
+  and warnings still come from the fixed rules. With no key it asks fixed questions. Nothing is saved until she approves.
 - **Reads the note with fixed word rules, not AI.** It looks for the words nurses use (*kitanda* or bed, *presha* or BP,
   *joto* or temp). The same note always gives the same answer, it works offline, and it costs nothing.
 - **NEWS2 early warning score**, from the Royal College of Physicians chart, plus flags for danger signs: severe BP,
@@ -165,9 +170,9 @@ Phone or ward laptop  ->  HatuaCare web app (React)  ->  API (TypeScript)  ->  A
 | Part | What it is | Where |
 |---|---|---|
 | App | React, Tailwind and shadcn/ui. The recorder is Kokonut UI's AI Voice, wired to the real microphone level | `web/` |
-| API | One TypeScript handler. Runs on Vercel (`api/index.js`) and on Netlify (`netlify/functions/api.mts`) | `netlify/` |
+| API | One TypeScript handler. Runs on Vercel (`api/index.js`) from `server/api.mts` | `server/` |
 | Database | The ward's Google Sheet, through a small Apps Script web app | `apps_script/Code.gs` |
-| Store | Sign-in codes, tries and workspaces: Upstash Redis on Vercel, Netlify Blobs on Netlify | `netlify/lib/store.ts` |
+| Store | Sign-in codes, tries and workspaces: Upstash Redis | `server/lib/store.ts` |
 | Voice | Phone voice typing, or OpenJarvis Whisper on a laptop | `hatuacare/` |
 | Analysis | The Health Track data, a notebook and a simple early-warning model | `analysis/` |
 
@@ -187,16 +192,11 @@ is the original local version that talks to OpenJarvis.
 
 Vercel needs the single bundled function `api/index.js`. If you change the API, rebuild it with `npm run bundle:vercel`.
 
-### Netlify
-
-New site, import from GitHub, leave the build boxes empty (`netlify.toml` sets them), import `.env.example` as the
-variables, deploy. Netlify Blobs keeps the sign-in state, so no Redis is needed.
-
 ### Settings
 
 | Variable | What it is |
 |---|---|
-| `HATUA_ADMIN_EMAIL` | Who decides on blocked users (default `ateidiana@gmail.com`) |
+| `HATUA_ADMIN_EMAIL` | Who decides on blocked users. Required: there is no default |
 | `HATUA_SESSION_KEY` | Long random secret that signs sessions and codes |
 | `BREVO_API_KEY`, `MAIL_FROM`, `MAIL_FROM_NAME` | Sends sign-in codes and the admin's Yes or No email. Brevo's free plan allows 300 a day |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis (Vercel) |

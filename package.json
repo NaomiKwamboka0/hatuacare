@@ -2,15 +2,11 @@
   "name": "hatuacare",
   "private": true,
   "type": "module",
-  "description": "HatuaCare on Netlify: React app in web/, API in netlify/functions, Google Sheet as the database",
+  "description": "HatuaCare: React app in web/, API in server/, Google Sheet as the database",
   "scripts": {
     "build": "npm ci --prefix web && npm run build --prefix web",
-    "test:api": "tsx --test netlify/tests/*.test.ts",
-    "bundle:vercel": "esbuild netlify/vercel-entry.ts --bundle --platform=node --format=esm --target=node22 --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\" --outfile=api/index.js"
-  },
-  "dependencies": {
-    "@netlify/blobs": "^8.1.0",
-    "@netlify/functions": "^2.8.2"
+    "test:api": "tsx --test server/tests/*.test.ts",
+    "bundle:vercel": "esbuild server/vercel-entry.ts --bundle --platform=node --format=esm --target=node22 --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\" --outfile=api/index.js"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

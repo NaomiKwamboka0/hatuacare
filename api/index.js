@@ -24,7 +24,7 @@ Reply ONLY with JSON, one of these two shapes:
   answer_mode: 'The nurse has answered your questions (or asked you to answer straight away). Reply with type "answer".'
 };
 
-// netlify/lib/advisor.ts
+// server/lib/advisor.ts
 function config() {
   return {
     url: (process.env.ADVISOR_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
@@ -52,7 +52,7 @@ function parse(text) {
 }
 async function ask(messages, answerNow, wardContext2) {
   const c = config();
-  if (!c.key) throw new Error("The Advisor isn't switched on yet: add GROQ_API_KEY in Netlify.");
+  if (!c.key) throw new Error("The Advisor isn't switched on yet: add GROQ_API_KEY in Vercel.");
   const m = mode(messages, answerNow);
   const body = {
     model: c.model,
@@ -96,10 +96,10 @@ function wardContext(cards, alerts, stock) {
   return lines.join("\n");
 }
 
-// netlify/lib/alerts.ts
+// server/lib/alerts.ts
 import { createHash } from "node:crypto";
 
-// netlify/lib/extract.ts
+// server/lib/extract.ts
 var NUM = String.raw`(\d{1,3}(?:[.,]\d{1,2})?)`;
 var f = (x) => parseFloat(x.replace(",", "."));
 var PATTERNS = [
@@ -235,11 +235,16 @@ function extract(transcript, ward = "", now2 = nowLocal()) {
   e.flags = flags(e);
   return e;
 }
+function rescore(e) {
+  e.news_score = news2(e);
+  e.flags = flags(e);
+  return e;
+}
 function toRow(e) {
   return { ...e, medications: e.medications.join("; "), flags: e.flags.join("; ") };
 }
 
-// netlify/lib/reports.ts
+// server/lib/reports.ts
 function capacity(rows, now2) {
   const per = /* @__PURE__ */ new Map();
   for (const r of [...rows].sort((a, b) => String(a.recorded_at).localeCompare(String(b.recorded_at)))) {
@@ -313,618 +318,13 @@ function handover(rows) {
   return cards;
 }
 
-// netlify/lib/ctx.ts
+// server/lib/ctx.ts
 import { AsyncLocalStorage } from "node:async_hooks";
 var als = new AsyncLocalStorage();
 var runWs = (ws, fn) => als.run(ws, fn);
 var curWs = () => als.getStore() ?? null;
 
-// node_modules/@netlify/blobs/dist/chunk-XR3MUBBK.js
-var NF_ERROR = "x-nf-error";
-var NF_REQUEST_ID = "x-nf-request-id";
-var BlobsInternalError = class extends Error {
-  constructor(res) {
-    let details = res.headers.get(NF_ERROR) || `${res.status} status code`;
-    if (res.headers.has(NF_REQUEST_ID)) {
-      details += `, ID: ${res.headers.get(NF_REQUEST_ID)}`;
-    }
-    super(`Netlify Blobs has generated an internal error (${details})`);
-    this.name = "BlobsInternalError";
-  }
-};
-var collectIterator = async (iterator) => {
-  const result = [];
-  for await (const item of iterator) {
-    result.push(item);
-  }
-  return result;
-};
-var base64Decode = (input) => {
-  const { Buffer: Buffer2 } = globalThis;
-  if (Buffer2) {
-    return Buffer2.from(input, "base64").toString();
-  }
-  return atob(input);
-};
-var base64Encode = (input) => {
-  const { Buffer: Buffer2 } = globalThis;
-  if (Buffer2) {
-    return Buffer2.from(input).toString("base64");
-  }
-  return btoa(input);
-};
-var getEnvironment = () => {
-  const { Deno, Netlify, process: process2 } = globalThis;
-  return Netlify?.env ?? Deno?.env ?? {
-    delete: (key2) => delete process2?.env[key2],
-    get: (key2) => process2?.env[key2],
-    has: (key2) => Boolean(process2?.env[key2]),
-    set: (key2, value) => {
-      if (process2?.env) {
-        process2.env[key2] = value;
-      }
-    },
-    toObject: () => process2?.env ?? {}
-  };
-};
-var getEnvironmentContext = () => {
-  const context = globalThis.netlifyBlobsContext || getEnvironment().get("NETLIFY_BLOBS_CONTEXT");
-  if (typeof context !== "string" || !context) {
-    return {};
-  }
-  const data = base64Decode(context);
-  try {
-    return JSON.parse(data);
-  } catch {
-  }
-  return {};
-};
-var MissingBlobsEnvironmentError = class extends Error {
-  constructor(requiredProperties) {
-    super(
-      `The environment has not been configured to use Netlify Blobs. To use it manually, supply the following properties when creating a store: ${requiredProperties.join(
-        ", "
-      )}`
-    );
-    this.name = "MissingBlobsEnvironmentError";
-  }
-};
-var BASE64_PREFIX = "b64;";
-var METADATA_HEADER_INTERNAL = "x-amz-meta-user";
-var METADATA_HEADER_EXTERNAL = "netlify-blobs-metadata";
-var METADATA_MAX_SIZE = 2 * 1024;
-var encodeMetadata = (metadata) => {
-  if (!metadata) {
-    return null;
-  }
-  const encodedObject = base64Encode(JSON.stringify(metadata));
-  const payload = `b64;${encodedObject}`;
-  if (METADATA_HEADER_EXTERNAL.length + payload.length > METADATA_MAX_SIZE) {
-    throw new Error("Metadata object exceeds the maximum size");
-  }
-  return payload;
-};
-var decodeMetadata = (header) => {
-  if (!header || !header.startsWith(BASE64_PREFIX)) {
-    return {};
-  }
-  const encodedData = header.slice(BASE64_PREFIX.length);
-  const decodedData = base64Decode(encodedData);
-  const metadata = JSON.parse(decodedData);
-  return metadata;
-};
-var getMetadataFromResponse = (response) => {
-  if (!response.headers) {
-    return {};
-  }
-  const value = response.headers.get(METADATA_HEADER_EXTERNAL) || response.headers.get(METADATA_HEADER_INTERNAL);
-  try {
-    return decodeMetadata(value);
-  } catch {
-    throw new Error(
-      "An internal error occurred while trying to retrieve the metadata for an entry. Please try updating to the latest version of the Netlify Blobs client."
-    );
-  }
-};
-var BlobsConsistencyError = class extends Error {
-  constructor() {
-    super(
-      `Netlify Blobs has failed to perform a read using strong consistency because the environment has not been configured with a 'uncachedEdgeURL' property`
-    );
-    this.name = "BlobsConsistencyError";
-  }
-};
-var regions = {
-  "us-east-1": true,
-  "us-east-2": true,
-  "eu-central-1": true,
-  "ap-southeast-1": true,
-  "ap-southeast-2": true
-};
-var isValidRegion = (input) => Object.keys(regions).includes(input);
-var InvalidBlobsRegionError = class extends Error {
-  constructor(region) {
-    super(
-      `${region} is not a supported Netlify Blobs region. Supported values are: ${Object.keys(regions).join(", ")}.`
-    );
-    this.name = "InvalidBlobsRegionError";
-  }
-};
-var DEFAULT_RETRY_DELAY = getEnvironment().get("NODE_ENV") === "test" ? 1 : 5e3;
-var MIN_RETRY_DELAY = 1e3;
-var MAX_RETRY = 5;
-var RATE_LIMIT_HEADER = "X-RateLimit-Reset";
-var fetchAndRetry = async (fetch2, url, options, attemptsLeft = MAX_RETRY) => {
-  try {
-    const res = await fetch2(url, options);
-    if (attemptsLeft > 0 && (res.status === 429 || res.status >= 500)) {
-      const delay = getDelay(res.headers.get(RATE_LIMIT_HEADER));
-      await sleep(delay);
-      return fetchAndRetry(fetch2, url, options, attemptsLeft - 1);
-    }
-    return res;
-  } catch (error) {
-    if (attemptsLeft === 0) {
-      throw error;
-    }
-    const delay = getDelay();
-    await sleep(delay);
-    return fetchAndRetry(fetch2, url, options, attemptsLeft - 1);
-  }
-};
-var getDelay = (rateLimitReset) => {
-  if (!rateLimitReset) {
-    return DEFAULT_RETRY_DELAY;
-  }
-  return Math.max(Number(rateLimitReset) * 1e3 - Date.now(), MIN_RETRY_DELAY);
-};
-var sleep = (ms) => new Promise((resolve) => {
-  setTimeout(resolve, ms);
-});
-var SIGNED_URL_ACCEPT_HEADER = "application/json;type=signed-url";
-var Client = class {
-  constructor({ apiURL, consistency, edgeURL, fetch: fetch2, region, siteID, token, uncachedEdgeURL }) {
-    this.apiURL = apiURL;
-    this.consistency = consistency ?? "eventual";
-    this.edgeURL = edgeURL;
-    this.fetch = fetch2 ?? globalThis.fetch;
-    this.region = region;
-    this.siteID = siteID;
-    this.token = token;
-    this.uncachedEdgeURL = uncachedEdgeURL;
-    if (!this.fetch) {
-      throw new Error(
-        "Netlify Blobs could not find a `fetch` client in the global scope. You can either update your runtime to a version that includes `fetch` (like Node.js 18.0.0 or above), or you can supply your own implementation using the `fetch` property."
-      );
-    }
-  }
-  async getFinalRequest({
-    consistency: opConsistency,
-    key: key2,
-    metadata,
-    method,
-    parameters = {},
-    storeName
-  }) {
-    const encodedMetadata = encodeMetadata(metadata);
-    const consistency = opConsistency ?? this.consistency;
-    let urlPath = `/${this.siteID}`;
-    if (storeName) {
-      urlPath += `/${storeName}`;
-    }
-    if (key2) {
-      urlPath += `/${key2}`;
-    }
-    if (this.edgeURL) {
-      if (consistency === "strong" && !this.uncachedEdgeURL) {
-        throw new BlobsConsistencyError();
-      }
-      const headers = {
-        authorization: `Bearer ${this.token}`
-      };
-      if (encodedMetadata) {
-        headers[METADATA_HEADER_INTERNAL] = encodedMetadata;
-      }
-      if (this.region) {
-        urlPath = `/region:${this.region}${urlPath}`;
-      }
-      const url2 = new URL(urlPath, consistency === "strong" ? this.uncachedEdgeURL : this.edgeURL);
-      for (const key22 in parameters) {
-        url2.searchParams.set(key22, parameters[key22]);
-      }
-      return {
-        headers,
-        url: url2.toString()
-      };
-    }
-    const apiHeaders = { authorization: `Bearer ${this.token}` };
-    const url = new URL(`/api/v1/blobs${urlPath}`, this.apiURL ?? "https://api.netlify.com");
-    for (const key22 in parameters) {
-      url.searchParams.set(key22, parameters[key22]);
-    }
-    if (this.region) {
-      url.searchParams.set("region", this.region);
-    }
-    if (storeName === void 0 || key2 === void 0) {
-      return {
-        headers: apiHeaders,
-        url: url.toString()
-      };
-    }
-    if (encodedMetadata) {
-      apiHeaders[METADATA_HEADER_EXTERNAL] = encodedMetadata;
-    }
-    if (method === "head" || method === "delete") {
-      return {
-        headers: apiHeaders,
-        url: url.toString()
-      };
-    }
-    const res = await this.fetch(url.toString(), {
-      headers: { ...apiHeaders, accept: SIGNED_URL_ACCEPT_HEADER },
-      method
-    });
-    if (res.status !== 200) {
-      throw new BlobsInternalError(res);
-    }
-    const { url: signedURL } = await res.json();
-    const userHeaders = encodedMetadata ? { [METADATA_HEADER_INTERNAL]: encodedMetadata } : void 0;
-    return {
-      headers: userHeaders,
-      url: signedURL
-    };
-  }
-  async makeRequest({
-    body,
-    consistency,
-    headers: extraHeaders,
-    key: key2,
-    metadata,
-    method,
-    parameters,
-    storeName
-  }) {
-    const { headers: baseHeaders = {}, url } = await this.getFinalRequest({
-      consistency,
-      key: key2,
-      metadata,
-      method,
-      parameters,
-      storeName
-    });
-    const headers = {
-      ...baseHeaders,
-      ...extraHeaders
-    };
-    if (method === "put") {
-      headers["cache-control"] = "max-age=0, stale-while-revalidate=60";
-    }
-    const options = {
-      body,
-      headers,
-      method
-    };
-    if (body instanceof ReadableStream) {
-      options.duplex = "half";
-    }
-    return fetchAndRetry(this.fetch, url, options);
-  }
-};
-var getClientOptions = (options, contextOverride) => {
-  const context = contextOverride ?? getEnvironmentContext();
-  const siteID = context.siteID ?? options.siteID;
-  const token = context.token ?? options.token;
-  if (!siteID || !token) {
-    throw new MissingBlobsEnvironmentError(["siteID", "token"]);
-  }
-  if (options.region !== void 0 && !isValidRegion(options.region)) {
-    throw new InvalidBlobsRegionError(options.region);
-  }
-  const clientOptions = {
-    apiURL: context.apiURL ?? options.apiURL,
-    consistency: options.consistency,
-    edgeURL: context.edgeURL ?? options.edgeURL,
-    fetch: options.fetch,
-    region: options.region,
-    siteID,
-    token,
-    uncachedEdgeURL: context.uncachedEdgeURL ?? options.uncachedEdgeURL
-  };
-  return clientOptions;
-};
-
-// node_modules/@netlify/blobs/dist/main.js
-var DEPLOY_STORE_PREFIX = "deploy:";
-var LEGACY_STORE_INTERNAL_PREFIX = "netlify-internal/legacy-namespace/";
-var SITE_STORE_PREFIX = "site:";
-var Store = class _Store {
-  constructor(options) {
-    this.client = options.client;
-    if ("deployID" in options) {
-      _Store.validateDeployID(options.deployID);
-      let name = DEPLOY_STORE_PREFIX + options.deployID;
-      if (options.name) {
-        name += `:${options.name}`;
-      }
-      this.name = name;
-    } else if (options.name.startsWith(LEGACY_STORE_INTERNAL_PREFIX)) {
-      const storeName = options.name.slice(LEGACY_STORE_INTERNAL_PREFIX.length);
-      _Store.validateStoreName(storeName);
-      this.name = storeName;
-    } else {
-      _Store.validateStoreName(options.name);
-      this.name = SITE_STORE_PREFIX + options.name;
-    }
-  }
-  async delete(key2) {
-    const res = await this.client.makeRequest({ key: key2, method: "delete", storeName: this.name });
-    if (![200, 204, 404].includes(res.status)) {
-      throw new BlobsInternalError(res);
-    }
-  }
-  async get(key2, options) {
-    const { consistency, type } = options ?? {};
-    const res = await this.client.makeRequest({ consistency, key: key2, method: "get", storeName: this.name });
-    if (res.status === 404) {
-      return null;
-    }
-    if (res.status !== 200) {
-      throw new BlobsInternalError(res);
-    }
-    if (type === void 0 || type === "text") {
-      return res.text();
-    }
-    if (type === "arrayBuffer") {
-      return res.arrayBuffer();
-    }
-    if (type === "blob") {
-      return res.blob();
-    }
-    if (type === "json") {
-      return res.json();
-    }
-    if (type === "stream") {
-      return res.body;
-    }
-    throw new BlobsInternalError(res);
-  }
-  async getMetadata(key2, { consistency } = {}) {
-    const res = await this.client.makeRequest({ consistency, key: key2, method: "head", storeName: this.name });
-    if (res.status === 404) {
-      return null;
-    }
-    if (res.status !== 200 && res.status !== 304) {
-      throw new BlobsInternalError(res);
-    }
-    const etag = res?.headers.get("etag") ?? void 0;
-    const metadata = getMetadataFromResponse(res);
-    const result = {
-      etag,
-      metadata
-    };
-    return result;
-  }
-  async getWithMetadata(key2, options) {
-    const { consistency, etag: requestETag, type } = options ?? {};
-    const headers = requestETag ? { "if-none-match": requestETag } : void 0;
-    const res = await this.client.makeRequest({
-      consistency,
-      headers,
-      key: key2,
-      method: "get",
-      storeName: this.name
-    });
-    if (res.status === 404) {
-      return null;
-    }
-    if (res.status !== 200 && res.status !== 304) {
-      throw new BlobsInternalError(res);
-    }
-    const responseETag = res?.headers.get("etag") ?? void 0;
-    const metadata = getMetadataFromResponse(res);
-    const result = {
-      etag: responseETag,
-      metadata
-    };
-    if (res.status === 304 && requestETag) {
-      return { data: null, ...result };
-    }
-    if (type === void 0 || type === "text") {
-      return { data: await res.text(), ...result };
-    }
-    if (type === "arrayBuffer") {
-      return { data: await res.arrayBuffer(), ...result };
-    }
-    if (type === "blob") {
-      return { data: await res.blob(), ...result };
-    }
-    if (type === "json") {
-      return { data: await res.json(), ...result };
-    }
-    if (type === "stream") {
-      return { data: res.body, ...result };
-    }
-    throw new Error(`Invalid 'type' property: ${type}. Expected: arrayBuffer, blob, json, stream, or text.`);
-  }
-  list(options = {}) {
-    const iterator = this.getListIterator(options);
-    if (options.paginate) {
-      return iterator;
-    }
-    return collectIterator(iterator).then(
-      (items) => items.reduce(
-        (acc, item) => ({
-          blobs: [...acc.blobs, ...item.blobs],
-          directories: [...acc.directories, ...item.directories]
-        }),
-        { blobs: [], directories: [] }
-      )
-    );
-  }
-  async set(key2, data, { metadata } = {}) {
-    _Store.validateKey(key2);
-    const res = await this.client.makeRequest({
-      body: data,
-      key: key2,
-      metadata,
-      method: "put",
-      storeName: this.name
-    });
-    if (res.status !== 200) {
-      throw new BlobsInternalError(res);
-    }
-  }
-  async setJSON(key2, data, { metadata } = {}) {
-    _Store.validateKey(key2);
-    const payload = JSON.stringify(data);
-    const headers = {
-      "content-type": "application/json"
-    };
-    const res = await this.client.makeRequest({
-      body: payload,
-      headers,
-      key: key2,
-      metadata,
-      method: "put",
-      storeName: this.name
-    });
-    if (res.status !== 200) {
-      throw new BlobsInternalError(res);
-    }
-  }
-  static formatListResultBlob(result) {
-    if (!result.key) {
-      return null;
-    }
-    return {
-      etag: result.etag,
-      key: result.key
-    };
-  }
-  static validateKey(key2) {
-    if (key2 === "") {
-      throw new Error("Blob key must not be empty.");
-    }
-    if (key2.startsWith("/") || key2.startsWith("%2F")) {
-      throw new Error("Blob key must not start with forward slash (/).");
-    }
-    if (new TextEncoder().encode(key2).length > 600) {
-      throw new Error(
-        "Blob key must be a sequence of Unicode characters whose UTF-8 encoding is at most 600 bytes long."
-      );
-    }
-  }
-  static validateDeployID(deployID) {
-    if (!/^\w{1,24}$/.test(deployID)) {
-      throw new Error(`'${deployID}' is not a valid Netlify deploy ID.`);
-    }
-  }
-  static validateStoreName(name) {
-    if (name.includes("/") || name.includes("%2F")) {
-      throw new Error("Store name must not contain forward slashes (/).");
-    }
-    if (new TextEncoder().encode(name).length > 64) {
-      throw new Error(
-        "Store name must be a sequence of Unicode characters whose UTF-8 encoding is at most 64 bytes long."
-      );
-    }
-  }
-  getListIterator(options) {
-    const { client, name: storeName } = this;
-    const parameters = {};
-    if (options?.prefix) {
-      parameters.prefix = options.prefix;
-    }
-    if (options?.directories) {
-      parameters.directories = "true";
-    }
-    return {
-      [Symbol.asyncIterator]() {
-        let currentCursor = null;
-        let done = false;
-        return {
-          async next() {
-            if (done) {
-              return { done: true, value: void 0 };
-            }
-            const nextParameters = { ...parameters };
-            if (currentCursor !== null) {
-              nextParameters.cursor = currentCursor;
-            }
-            const res = await client.makeRequest({
-              method: "get",
-              parameters: nextParameters,
-              storeName
-            });
-            let blobs = [];
-            let directories = [];
-            if (![200, 204, 404].includes(res.status)) {
-              throw new BlobsInternalError(res);
-            }
-            if (res.status === 404) {
-              done = true;
-            } else {
-              const page = await res.json();
-              if (page.next_cursor) {
-                currentCursor = page.next_cursor;
-              } else {
-                done = true;
-              }
-              blobs = (page.blobs ?? []).map(_Store.formatListResultBlob).filter(Boolean);
-              directories = page.directories ?? [];
-            }
-            return {
-              done: false,
-              value: {
-                blobs,
-                directories
-              }
-            };
-          }
-        };
-      }
-    };
-  }
-};
-var getStore = (input) => {
-  if (typeof input === "string") {
-    const clientOptions = getClientOptions({});
-    const client = new Client(clientOptions);
-    return new Store({ client, name: input });
-  }
-  if (typeof input?.name === "string" && typeof input?.siteID === "string" && typeof input?.token === "string") {
-    const { name, siteID, token } = input;
-    const clientOptions = getClientOptions(input, { siteID, token });
-    if (!name || !siteID || !token) {
-      throw new MissingBlobsEnvironmentError(["name", "siteID", "token"]);
-    }
-    const client = new Client(clientOptions);
-    return new Store({ client, name });
-  }
-  if (typeof input?.name === "string") {
-    const { name } = input;
-    const clientOptions = getClientOptions(input);
-    if (!name) {
-      throw new MissingBlobsEnvironmentError(["name"]);
-    }
-    const client = new Client(clientOptions);
-    return new Store({ client, name });
-  }
-  if (typeof input?.deployID === "string") {
-    const clientOptions = getClientOptions(input);
-    const { deployID } = input;
-    if (!deployID) {
-      throw new MissingBlobsEnvironmentError(["deployID"]);
-    }
-    const client = new Client(clientOptions);
-    return new Store({ client, deployID });
-  }
-  throw new Error(
-    "The `getStore` method requires the name of the store as a string or as the `name` property of an options object"
-  );
-};
-
-// netlify/lib/store.ts
+// server/lib/store.ts
 var mem = /* @__PURE__ */ new Map();
 var REDIS_URL = () => process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "";
 var REDIS_TOKEN = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "";
@@ -935,55 +335,48 @@ async function cmd(args) {
   if (d.error) throw new Error(d.error);
   return d.result;
 }
-function store() {
-  try {
-    return getStore({ name: "hatuacare", consistency: "strong" });
-  } catch {
-    return null;
-  }
-}
 async function getJSON(key2, fallback) {
-  if (redis()) {
-    const raw = await cmd(["GET", key2]);
-    return raw ? JSON.parse(raw) : fallback;
-  }
-  const s = store();
-  try {
-    const raw = s ? await s.get(key2) : mem.get(key2);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    const raw = mem.get(key2);
-    return raw ? JSON.parse(raw) : fallback;
-  }
+  const raw = redis() ? await cmd(["GET", key2]) : mem.get(key2);
+  return raw ? JSON.parse(raw) : fallback;
 }
 async function setJSON(key2, value) {
   if (redis()) {
     await cmd(["SET", key2, JSON.stringify(value)]);
     return;
   }
-  const s = store();
-  const raw = JSON.stringify(value);
-  try {
-    if (s) await s.set(key2, raw);
-    else mem.set(key2, raw);
-  } catch {
-    mem.set(key2, raw);
-  }
+  mem.set(key2, JSON.stringify(value));
 }
 async function del(key2) {
   if (redis()) {
     await cmd(["DEL", key2]);
     return;
   }
-  const s = store();
-  try {
-    if (s) await s.delete(key2);
-  } catch {
-  }
   mem.delete(key2);
 }
+var queues = /* @__PURE__ */ new Map();
+function oneAtATime(key2, fn) {
+  const run = (queues.get(key2) || Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => void 0);
+  queues.set(key2, tail);
+  tail.then(() => {
+    if (queues.get(key2) === tail) queues.delete(key2);
+  });
+  return run;
+}
+async function incr(key2, ttlSeconds) {
+  if (redis()) {
+    const n = Number(await cmd(["INCR", key2]));
+    if (n === 1) await cmd(["EXPIRE", key2, ttlSeconds]);
+    return n;
+  }
+  return oneAtATime(key2, async () => {
+    const n = await getJSON(key2, 0) + 1;
+    await setJSON(key2, n);
+    return n;
+  });
+}
 
-// netlify/lib/sheet.ts
+// server/lib/sheet.ts
 var KEEP = 3e3;
 var NAME = {
   gloves: "Examination gloves",
@@ -1088,7 +481,7 @@ function sheetUrl() {
   return env("HATUA_SHEET_URL") || "https://docs.google.com/spreadsheets/d/14GtRP6fJD1zoI8F5Q1l8C848re3KuyqFECK5wtj7Ou0/edit";
 }
 
-// netlify/lib/items.json
+// server/lib/items.json
 var items_default = [
   {
     item_id: "gloves",
@@ -1272,7 +665,7 @@ var items_default = [
   }
 ];
 
-// netlify/lib/supplies.ts
+// server/lib/supplies.ts
 var KG_CO2E_PER_KG = 1.074;
 var BURNED = /* @__PURE__ */ new Set(["infectious", "sharps", "pharmaceutical"]);
 var SW = {
@@ -1514,7 +907,7 @@ function wasteSummary(ledgerIn, cat, sinceDay = "") {
   };
 }
 
-// netlify/lib/alerts.ts
+// server/lib/alerts.ts
 var READY_HOURS = 4;
 var URGENT_HOURS = 12;
 var WARNING_HOURS = 6;
@@ -1607,17 +1000,24 @@ async function build(notes, ledger, cat, now2 = nowLocal()) {
       });
     }
   }
-  const done = await getJSON("alerts-done", {});
+  const done = await getJSON(stateKey("alerts-done"), {});
   const order = { urgent: 0, action: 1, info: 2 };
   return out.filter((a) => !(a.id in done)).sort((a, b) => order[a.level] - order[b.level]);
 }
+var stateKey = (name) => {
+  const w = curWs();
+  return w ? `ws:${w.id}:${name}` : name;
+};
+var KEEP_STATE = 500;
+var newest = (o) => Object.fromEntries(Object.entries(o).slice(-KEEP_STATE));
 async function markDone(alertId, by) {
-  const done = await getJSON("alerts-done", {});
+  if (!/^[\w-]{1,64}$/.test(alertId)) return;
+  const done = await getJSON(stateKey("alerts-done"), {});
   done[alertId] = { by, at: nowLocal() };
-  await setJSON("alerts-done", done);
+  await setJSON(stateKey("alerts-done"), newest(done));
 }
 async function notifyTeam(alerts) {
-  const sent = await getJSON("alerts-sent", {});
+  const sent = await getJSON(stateKey("alerts-sent"), {});
   const fresh = alerts.filter((a) => a.level === "urgent" && !(a.id in sent));
   if (!fresh.length) return { notified: 0 };
   if (!linked()) return { notified: 0, pending: fresh.length };
@@ -1632,25 +1032,26 @@ async function notifyTeam(alerts) {
       Why: a.why
     })));
     for (const a of fresh) sent[a.id] = nowLocal();
-    await setJSON("alerts-sent", sent);
+    await setJSON(stateKey("alerts-sent"), newest(sent));
     return { notified: fresh.length };
   } catch {
     return { notified: 0, pending: fresh.length };
   }
 }
 
-// netlify/lib/auth.ts
+// server/lib/auth.ts
 import { createHmac, randomBytes as randomBytes2, randomInt, timingSafeEqual } from "node:crypto";
 
-// netlify/lib/env.ts
-var siteUrl = () => process.env.URL || process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://hatuacare.netlify.app");
+// server/lib/env.ts
+var siteUrl = () => process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://hatuacare.vercel.app");
 
-// netlify/lib/mailer.ts
-var sender = () => process.env.MAIL_FROM || process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com";
+// server/lib/mailer.ts
+var sender = () => process.env.MAIL_FROM || process.env.HATUA_ADMIN_EMAIL || "";
 var senderName = () => process.env.MAIL_FROM_NAME || "HatuaCare";
 var mailReady = () => Boolean(process.env.BREVO_API_KEY || process.env.RESEND_API_KEY);
 async function sendMail(m) {
-  if (process.env.BREVO_API_KEY) {
+  if (process.env.BREVO_API_KEY && !sender()) console.error("[HatuaCare] Brevo needs MAIL_FROM (or HATUA_ADMIN_EMAIL) as the sender address.");
+  else if (process.env.BREVO_API_KEY) {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
@@ -1704,18 +1105,18 @@ function adminMail(admin2, who, yes, no) {
   return {
     to: admin2,
     subject: `Unblock ${who.name || who.email} on HatuaCare?`,
-    text: `${who.name || who.email} <${who.email}> typed three wrong codes at ${who.at} and is blocked.
+    text: `${who.name || who.email} <${who.email}> typed three wrong codes at ${who.at}. Sign-in is paused for 15 minutes.
 
-Let them back in: ${yes}
-Keep them blocked: ${no}`,
-    html: card(`<p><b>${label}</b> typed three wrong sign-in codes at ${esc2(who.at)} and is now blocked.</p>
-      <p style="color:#6B7280;font-size:13px">${esc2(who.email)}</p><p>Let them back in?</p>
+Let them back in now: ${yes}
+Keep them out (and sign them out everywhere): ${no}`,
+    html: card(`<p><b>${label}</b> typed three wrong sign-in codes at ${esc2(who.at)}. Sign-in is paused for 15 minutes.</p>
+      <p style="color:#6B7280;font-size:13px">${esc2(who.email)}</p><p>Let them back in now? If this wasn't them, choose No: it keeps them out and signs them out on every phone.</p>
       <a href="${yes}" style="display:inline-block;background:#3730A3;color:#fff;padding:10px 22px;border-radius:8px;text-decoration:none;margin-right:8px">Yes, unblock</a>
       <a href="${no}" style="display:inline-block;background:#fff;color:#B91C1C;border:1px solid #FCA5A5;padding:10px 22px;border-radius:8px;text-decoration:none">No, keep blocked</a>`)
   };
 }
 
-// netlify/lib/workspace.ts
+// server/lib/workspace.ts
 import { randomBytes } from "node:crypto";
 var ROLES = ["Nurse", "Nurse in-charge", "Pharmacist / store", "Facility admin"];
 var LEVELS = ["Level 2 dispensary", "Level 3 health centre", "Level 4 sub-county hospital", "Level 5 county referral", "Level 6 national referral", "Private clinic or hospital"];
@@ -1757,19 +1158,34 @@ async function register(b) {
   await setJSON(`reg:${email}`, { name, role, ws: id2 });
   return { ok: true };
 }
-async function addStaff(ws, people) {
+async function addStaff(ws, people, isTaken) {
   const added = [];
   for (const p of people.slice(0, 30)) {
     const email = em(String(p.email));
     if (!/^\S+@\S+\.\S+$/.test(email) || email === ws.owner) continue;
     if (await getReg(email)) continue;
-    await setJSON(`reg:${email}`, { name: clean(p.name, 60) || email.split("@")[0], role: ROLES.includes(String(p.role)) ? String(p.role) : "Nurse", ws: ws.id });
+    if (await getJSON(`uws:${email}`, null)) continue;
+    if (await isTaken(email)) continue;
+    await setJSON(`reg:${email}`, { name: clean(p.name, 60) || email.split("@")[0], role: ROLES.includes(String(p.role)) ? String(p.role) : "Nurse", ws: ws.id, invited: true });
     await setJSON(`uws:${email}`, ws.id);
     const list = await getJSON(`staff:${ws.id}`, []);
     await setJSON(`staff:${ws.id}`, [...list, email]);
     added.push(email);
   }
   return added;
+}
+async function acceptInvite(email) {
+  const reg = await getReg(email);
+  if (reg?.invited) await setJSON(`reg:${em(email)}`, { ...reg, invited: false });
+}
+async function dropInvite(email) {
+  email = em(email);
+  const reg = await getReg(email);
+  if (!reg?.invited) return;
+  const list = await getJSON(`staff:${reg.ws}`, []);
+  await setJSON(`staff:${reg.ws}`, list.filter((e) => e !== email));
+  await del(`reg:${email}`);
+  await del(`uws:${email}`);
 }
 async function staffOf(ws) {
   const list = await getJSON(`staff:${ws.id}`, []);
@@ -1798,8 +1214,8 @@ async function testSheet(link, secret) {
     if (d.error === "bad secret") return { ok: false, message: "The link works, but the secret is wrong. Copy HATUA_SECRET again from Script properties." };
     if (!d.ok) return { ok: false, message: d.error || "The script didn't answer." };
     const tabs = (d.tabs || []).map((t) => t.name);
-    const missing = NEEDED_TABS.filter((t) => !tabs.includes(t));
-    if (missing.length) return { ok: false, tabs, message: `Connected, but the sheet has no ${missing.join(", ")} tab. Use the HatuaCare starter sheet so the tabs are there.` };
+    const missing2 = NEEDED_TABS.filter((t) => !tabs.includes(t));
+    if (missing2.length) return { ok: false, tabs, message: `Connected, but the sheet has no ${missing2.join(", ")} tab. Use the HatuaCare starter sheet so the tabs are there.` };
     return { ok: true, tabs };
   } catch {
     return { ok: false, message: "Couldn't reach Google. Check the link and try again." };
@@ -1821,18 +1237,29 @@ var publicWs = (ws) => ({
   owner: ws.owner
 });
 
-// netlify/lib/auth.ts
+// server/lib/auth.ts
 var CODE_TTL = 60;
 var MAX_TRIES = 3;
 var RESEND_GAP = 20;
+var LOCK_MINUTES = 15;
+var ADMIN_NOTICE_GAP = 3600;
 var SESSION_TTL = 12 * 3600;
-var key = () => process.env.HATUA_SESSION_KEY || process.env.HATUA_SHEET_SECRET || "hatuacare-dev-only";
-var admin = () => process.env.HATUA_ADMIN_EMAIL || "ateidiana@gmail.com";
+var randomKey = "";
+var key = () => {
+  const k = process.env.HATUA_SESSION_KEY || process.env.HATUA_SHEET_SECRET;
+  if (k) return k;
+  if (!randomKey) {
+    randomKey = randomBytes2(32).toString("hex");
+    console.warn("[HatuaCare] HATUA_SESSION_KEY isn't set. Using a random key: set it so sign-ins survive a restart.");
+  }
+  return randomKey;
+};
+var admin = () => normEmail(process.env.HATUA_ADMIN_EMAIL || "");
 var hmac = (s) => createHmac("sha256", key()).update(s).digest("hex");
 var now = () => Date.now() / 1e3;
 var DEMO_EMAIL = (process.env.HATUA_DEMO_EMAIL || "strangers@gmail.com").trim().toLowerCase();
 var DEMO_CODE = "000000";
-var isDemo = (e) => e.trim().toLowerCase() === DEMO_EMAIL;
+var isDemo = (e) => String(e || "").trim().toLowerCase() === DEMO_EMAIL;
 async function ensureDemo() {
   if (await getReg(DEMO_EMAIL)) return;
   const r = await register({ email: DEMO_EMAIL, name: "Demo nurse", role: "Nurse in-charge", facility: "Demo Hospital (example data)", county: "Machakos", level: "Level 5 county referral" });
@@ -1853,8 +1280,12 @@ function normPhone(p) {
   if (d.length === 9 && "71".includes(d[0])) d = "254" + d;
   return d ? "+" + d : "";
 }
+function envUsers() {
+  return [admin(), ...(process.env.HATUA_ALLOWED_EMAILS || "").split(",")].map(normEmail).filter((e) => e.includes("@"));
+}
+var isEnvUser = (email) => envUsers().includes(normEmail(email));
 function alwaysAllowed() {
-  return [admin(), ...(process.env.HATUA_ALLOWED_EMAILS || "").split(","), process.env.HATUA_DEMO_EMAIL || ""].map(normEmail).filter((e) => e.includes("@"));
+  return [...envUsers(), normEmail(process.env.HATUA_DEMO_EMAIL || "")].filter((e) => e.includes("@"));
 }
 async function findUser(email) {
   email = normEmail(email);
@@ -1866,7 +1297,7 @@ async function findUser(email) {
   if (linked()) {
     const users = await readTab("Users");
     const row = users.find((u) => normEmail(String(u.Email || "")) === email);
-    if (row) return row;
+    if (row) return await getJSON(`status:${email}`, "") === "Blocked" ? { ...row, Status: "Blocked" } : row;
   }
   if (alwaysAllowed().includes(email)) {
     return {
@@ -1883,6 +1314,21 @@ async function findUser(email) {
   return null;
 }
 var isBlocked = (u) => String(u.Status || "").toLowerCase() === "blocked";
+async function pausedFor(email) {
+  const until = await getJSON(`lock:${email}`, 0);
+  return Math.max(0, Math.ceil(until - now()));
+}
+var pausedMsg = (secs) => {
+  const m = Math.max(1, Math.ceil(secs / 60));
+  return {
+    ok: false,
+    reason: "blocked",
+    tries_left: 0,
+    wait: secs,
+    message: `Three wrong codes, so sign-in is paused for ${m} more minute${m === 1 ? "" : "s"}. The admin has been told and can let you in sooner.`
+  };
+};
+var BLOCKED = { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
 async function sendSms(phone, text) {
   const user = process.env.AT_USERNAME, apiKey = process.env.AT_API_KEY;
   if (!user || !apiKey) return false;
@@ -1909,8 +1355,10 @@ async function requestCode(emailIn) {
   const key2 = normEmail(emailIn);
   const u = await findUser(key2);
   if (!u) return { ok: false, reason: "unknown", message: "There's no account for this email yet. Choose Create account, or ask your in-charge to invite you." };
-  if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
+  if (isBlocked(u)) return BLOCKED;
   if (isDemo(key2)) return { ok: true, expires_in: CODE_TTL, via: "device", to: "", tries_left: MAX_TRIES, dev_code: DEMO_CODE, demo: true };
+  const paused = await pausedFor(key2);
+  if (paused) return pausedMsg(paused);
   const prev = await getJSON(`code:${key2}`, null);
   if (prev && now() - prev.sent_at < RESEND_GAP)
     return { ok: false, reason: "wait", wait: Math.ceil(RESEND_GAP - (now() - prev.sent_at)), message: "A code was just sent. Wait a few seconds." };
@@ -1941,61 +1389,66 @@ async function verify(emailIn, codeIn) {
   const key2 = normEmail(emailIn);
   const u = await findUser(key2);
   if (!u) return { ok: false, reason: "unknown", message: "This email isn't on the staff list." };
-  if (isBlocked(u)) return { ok: false, reason: "blocked", message: "You're blocked. The admin has been asked to let you back in." };
+  if (isBlocked(u)) return BLOCKED;
   if (isDemo(key2)) {
     if (String(codeIn).replace(/\D/g, "") === DEMO_CODE) return { ok: true, session: makeSession(u), name: String(u.Name || ""), role: String(u.Role || "") };
     return { ok: false, reason: "wrong", tries_left: MAX_TRIES, message: "That code is wrong. For the demo, the code is 000000." };
   }
+  const paused = await pausedFor(key2);
+  if (paused) return pausedMsg(paused);
+  const t = await incr(`tries:${key2}`, LOCK_MINUTES * 60);
+  if (t > MAX_TRIES) return pausedMsg(LOCK_MINUTES * 60);
   const p = await getJSON(`code:${key2}`, null);
-  const tries = await getJSON(`tries:${key2}`, 0);
   if (!p || now() > p.expires) {
     await del(`code:${key2}`);
-    return { ok: false, reason: "expired", message: "That code has expired. Ask for a new one.", tries_left: MAX_TRIES - tries };
+    return { ok: false, reason: "expired", message: "That code has expired. Ask for a new one.", tries_left: MAX_TRIES - t };
   }
   const given = hmac(`${key2}:${String(codeIn).replace(/\D/g, "")}`);
   if (timingSafeEqual(Buffer.from(given), Buffer.from(p.hash))) {
     await del(`code:${key2}`);
     await del(`tries:${key2}`);
+    await acceptInvite(key2);
     return { ok: true, session: makeSession(u), name: String(u.Name || ""), role: String(u.Role || "") };
   }
-  const t = tries + 1;
   const left = MAX_TRIES - t;
-  if (left > 0) {
-    await setJSON(`tries:${key2}`, t);
-    return { ok: false, reason: "wrong", tries_left: left, message: `That code is wrong. ${left} ${left === 1 ? "try" : "tries"} left.` };
-  }
+  if (left > 0) return { ok: false, reason: "wrong", tries_left: left, message: `That code is wrong. ${left} ${left === 1 ? "try" : "tries"} left.` };
   await del(`code:${key2}`);
   await del(`tries:${key2}`);
-  await block(u);
-  return {
-    ok: false,
-    reason: "blocked",
-    tries_left: 0,
-    message: "Three wrong codes, so you're blocked for now. We've emailed the admin to let you back in."
-  };
+  await pause(u);
+  return pausedMsg(LOCK_MINUTES * 60);
 }
-async function block(u) {
+async function pause(u) {
   const email = normEmail(String(u.Email));
+  await setJSON(`lock:${email}`, now() + LOCK_MINUTES * 60);
+  const to = admin();
+  if (!to || now() - await getJSON(`notice:${email}`, 0) < ADMIN_NOTICE_GAP) return;
+  await setJSON(`notice:${email}`, now());
   const token = randomBytes2(18).toString("base64url");
-  if (u._builtin) {
-    await setJSON(`status:${email}`, "Blocked");
-    await setJSON(`demo-token:${token}`, email);
-  }
+  await setJSON(`demo-token:${token}`, email);
   const at = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 16).replace("T", " ");
+  const decideUrl = `${siteUrl()}/api/auth/decide`;
   if (mailReady()) {
     try {
-      if (!u._builtin && linked()) await post({ action: "set_user", email, status: "Blocked", token });
-      const base = !u._builtin && linked() ? `${process.env.HATUA_SHEET_WEBHOOK}?action=decide&` : `${siteUrl()}/api/auth/decide?`;
-      const link = (c) => `${base}choice=${c}&token=${encodeURIComponent(token)}`;
-      if (await sendMail(adminMail(admin(), { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link("yes"), link("no")))) return;
+      const link = (c) => `${decideUrl}?choice=${c}&token=${encodeURIComponent(token)}`;
+      if (await sendMail(adminMail(to, { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link("yes"), link("no")))) return;
     } catch (e) {
       console.error("[HatuaCare] couldn't email the admin:", e);
     }
   }
   if (!linked()) return;
   try {
-    const decide_url = u._builtin ? `${siteUrl()}/api/auth/decide` : "";
-    await post({ action: "ask_admin", admin: admin(), email, phone: u.Phone || "", name: u.Name || "", role: u.Role || "", token, decide_url, at });
+    await post({
+      action: "ask_admin",
+      admin: to,
+      email,
+      phone: u.Phone || "",
+      name: u.Name || "",
+      role: u.Role || "",
+      token,
+      decide_url: decideUrl,
+      at,
+      lock_only: true
+    });
   } catch (e) {
     console.error("[HatuaCare] couldn't ask the admin:", e);
   }
@@ -2004,12 +1457,21 @@ async function demoDecide(token, choice) {
   const phone = await getJSON(`demo-token:${token}`, null);
   if (!phone) return null;
   await del(`demo-token:${token}`);
-  await setJSON(`status:${phone}`, choice === "yes" ? "Active" : "Blocked");
+  if (choice === "yes") {
+    await setJSON(`status:${phone}`, "Active");
+    await del(`lock:${phone}`);
+    await del(`tries:${phone}`);
+  } else await setJSON(`status:${phone}`, "Blocked");
   return phone;
 }
 async function status(email) {
   const u = await findUser(email);
-  return u ? String(u.Status || "Active") : "Unknown";
+  if (!u) return "Unknown";
+  if (isBlocked(u) || await pausedFor(normEmail(email))) return "Blocked";
+  return String(u.Status || "Active");
+}
+async function revoked(email) {
+  return await getJSON(`status:${normEmail(email)}`, "Active") === "Blocked";
 }
 function makeSession(u) {
   const body = `${normEmail(String(u.Email || ""))}|${u.Name || ""}|${u.Role || ""}|${Math.floor(now()) + SESSION_TTL}`;
@@ -2027,8 +1489,15 @@ function readSession(token) {
 async function knownEmail(email) {
   return Boolean(await findUser(email));
 }
+async function onlyInvited(email) {
+  email = normEmail(email);
+  const reg = await getReg(email);
+  if (!reg?.invited || isDemo(email) || isEnvUser(email)) return false;
+  if (linked() && (await readTab("Users")).some((u) => normEmail(String(u.Email || "")) === email)) return false;
+  return true;
+}
 
-// netlify/lib/schema.ts
+// server/lib/schema.ts
 var PATIENT_COLS = [
   "Time",
   "Ward",
@@ -2160,7 +1629,430 @@ function itemFromSheet(r) {
   };
 }
 
-// netlify/lib/words.json
+// server/lib/numwords.ts
+var W = {
+  zero: [0, "ones"],
+  one: [1, "ones"],
+  two: [2, "ones"],
+  three: [3, "ones"],
+  four: [4, "ones"],
+  five: [5, "ones"],
+  six: [6, "ones"],
+  seven: [7, "ones"],
+  eight: [8, "ones"],
+  nine: [9, "ones"],
+  ten: [10, "teen"],
+  eleven: [11, "teen"],
+  twelve: [12, "teen"],
+  thirteen: [13, "teen"],
+  fourteen: [14, "teen"],
+  fifteen: [15, "teen"],
+  sixteen: [16, "teen"],
+  seventeen: [17, "teen"],
+  eighteen: [18, "teen"],
+  nineteen: [19, "teen"],
+  twenty: [20, "tens"],
+  thirty: [30, "tens"],
+  forty: [40, "tens"],
+  fifty: [50, "tens"],
+  sixty: [60, "tens"],
+  seventy: [70, "tens"],
+  eighty: [80, "tens"],
+  ninety: [90, "tens"],
+  hundred: [100, "hundred"],
+  // Kiswahili
+  sifuri: [0, "ones"],
+  moja: [1, "ones"],
+  mbili: [2, "ones"],
+  tatu: [3, "ones"],
+  nne: [4, "ones"],
+  tano: [5, "ones"],
+  sita: [6, "ones"],
+  saba: [7, "ones"],
+  nane: [8, "ones"],
+  tisa: [9, "ones"],
+  kumi: [10, "tens"],
+  ishirini: [20, "tens"],
+  thelathini: [30, "tens"],
+  arobaini: [40, "tens"],
+  hamsini: [50, "tens"],
+  sitini: [60, "tens"],
+  sabini: [70, "tens"],
+  themanini: [80, "tens"],
+  tisini: [90, "tens"],
+  mia: [100, "mia"]
+};
+var JOIN = /* @__PURE__ */ new Set(["and", "na"]);
+var POINT = /* @__PURE__ */ new Set(["point", "nukta"]);
+function readNumber(t, i) {
+  let cur = 0, last = "", j = i;
+  while (j < t.length) {
+    const w = W[t[j]];
+    if (!w) {
+      if (JOIN.has(t[j]) && last && W[t[j + 1]] && W[t[j + 1]][1] !== "mia") {
+        j++;
+        continue;
+      }
+      break;
+    }
+    const [v2, k] = w;
+    if (k === "mia") {
+      if (last) break;
+      const n = W[t[j + 1]];
+      if (n && n[1] === "ones" && n[0] > 0) {
+        cur += 100 * n[0];
+        j += 2;
+      } else {
+        cur += 100;
+        j++;
+      }
+      last = "hundred";
+      continue;
+    }
+    if (k === "hundred") {
+      if (last !== "ones") break;
+      cur = cur * 100;
+      last = "hundred";
+      j++;
+      continue;
+    }
+    if (k === "ones") {
+      if (last === "tens" && cur % 10 === 0) cur += v2;
+      else if (last === "" || last === "hundred") cur += v2;
+      else break;
+    } else if (k === "teen") {
+      if (last === "ones" && cur < 10) cur = cur * 100 + v2;
+      else if (last === "" || last === "hundred") cur += v2;
+      else break;
+    } else {
+      if (last === "ones" && cur < 10) cur = cur * 100 + v2;
+      else if (last === "" || last === "hundred") cur += v2;
+      else if (last === "tens" && v2 === 10 && cur === 0) cur += v2;
+      else break;
+    }
+    last = k;
+    j++;
+  }
+  return [cur, j - i];
+}
+var WORD = `(?:${Object.keys(W).join("|")})`;
+var RUN = new RegExp(`\\b${WORD}(?:[\\s-]+(?:${WORD}|and|na|point|nukta))*\\b`, "gi");
+function wordsToDigits(text) {
+  return text.replace(RUN, (run) => {
+    const toks = run.toLowerCase().split(/[\s-]+/);
+    const out = [];
+    let i = 0;
+    while (i < toks.length) {
+      const [n, used] = readNumber(toks, i);
+      if (!used) {
+        out.push(run.split(/[\s-]+/)[i]);
+        i++;
+        continue;
+      }
+      let s = String(n);
+      i += used;
+      if (POINT.has(toks[i]) && W[toks[i + 1]]?.[1] === "ones") {
+        let d = "";
+        i++;
+        while (W[toks[i]]?.[1] === "ones") {
+          d += W[toks[i]][0];
+          i++;
+        }
+        s += "." + d;
+      }
+      out.push(s);
+    }
+    return out.join(" ").replace(/\b\d(?: \d){2,}\b/g, (d) => d.replace(/ /g, ""));
+  });
+}
+
+// server/lib/talk.ts
+var QUESTIONS = {
+  bed: { en: "Which bed is this?", sw: "Ni kitanda gani?", label: "bed", word: "bed", eg: ["bed 4", "kitanda 4"] },
+  patient_ref: { en: "And the IP number?", sw: "Na namba ya IP?", label: "IP number", word: "IP", eg: ["IP 20231", "IP 20231"] },
+  bp: { en: "What's the blood pressure?", sw: "Presha ni ngapi?", label: "BP", word: "BP", eg: ["150 over 90", "150 juu ya 90"] },
+  pulse_bpm: { en: "And the pulse?", sw: "Na mapigo ya moyo?", label: "pulse", word: "pulse", eg: ["pulse 88", "mapigo 88"] },
+  temp_c: { en: "What's the temperature?", sw: "Joto ni ngapi?", label: "temperature", word: "temp", eg: ["37.2", "37.2"] },
+  spo2_pct: { en: "What are the sats?", sw: "Oksijeni, yaani SpO2, ni ngapi?", label: "SpO2", word: "SpO2", eg: ["96", "96"] },
+  resp_rate: { en: "How fast is the breathing, per minute?", sw: "Anapumua mara ngapi kwa dakika?", label: "breathing rate", word: "breathing", eg: ["18", "18"] },
+  alert: { en: "Is the patient alert, or confused or drowsy?", sw: "Mgonjwa anajitambua, au amechanganyikiwa?", label: "alert or confused", word: "", eg: ["alert", "anajitambua"] },
+  fetal_heart_bpm: { en: "What's the fetal heart rate?", sw: "Moyo wa mtoto unapiga mara ngapi?", label: "fetal heart", word: "fetal heart", eg: ["140", "140"] },
+  medications: { en: "Was any medicine given? You can say none.", sw: "Amepewa dawa yoyote? Unaweza kusema hakuna.", label: "medicine given", word: "given", eg: ["paracetamol 1 gram", "paracetamol gramu 1"] }
+};
+var ACK = { en: ["Got it", "Okay", "Thanks", "Noted"], sw: ["Sawa", "Asante", "Nimeandika", "Poa"] };
+var SORRY = {
+  en: ["Sorry, I didn't catch that.", "Sorry, I missed that one."],
+  sw: ["Samahani, sijasikia vizuri.", "Samahani, sijaelewa hiyo."]
+};
+var SKIPPED = { en: "No problem, we'll leave that one.", sw: "Sawa, tutaruka hiyo." };
+var LEAVING = /* @__PURE__ */ new Set(["death", "discharge", "transfer", "ready_for_discharge"]);
+var EVENTS2 = ["observation", "admission", "ready_for_discharge", "discharge", "transfer", "death"];
+var NUMBER_KEYS = [
+  "bp_systolic",
+  "bp_diastolic",
+  "pulse_bpm",
+  "temp_c",
+  "resp_rate",
+  "spo2_pct",
+  "pain_score",
+  "blood_sugar_mmol",
+  "urine_ml",
+  "fetal_heart_bpm",
+  "cervix_cm",
+  "contractions_per_10min"
+];
+var GREETING = {
+  en: "Hi! I'm listening. Which bed is this, and the IP number? Never the patient's name.",
+  sw: "Habari! Nakusikiliza. Ni kitanda gani, na namba ya IP? Usiseme jina la mgonjwa."
+};
+var SAYS_SKIP = /\b(skip|don'?t have|not taken|no idea|none|nothing|sina|sijui|hakuna|haijapimwa|ruka)\b/i;
+var SAYS_DONE = /\b(that'?s all|that is all|done|finish(ed)?|save it|basi|imetosha|maliza|nimemaliza)\b/i;
+var BARE = /^\s*(?:(?:it'?s|it is|is|about|around|the|number|no\.?|ni|kama|namba|yake|ya)\s+)*\d/i;
+var YES = /^\s*(?:yes|yeah|yep|she is|he is|ndio|ndiyo|eeh?|anajitambua|yuko sawa)\b/i;
+var SW_WORDS = /\b(kitanda|namba|presha|joto|mapigo|kupumua|amepewa|dawa|sina|sijui|hakuna|ndio|ndiyo|basi|mbili|tatu|nne|tano|sita|saba|nane|tisa|kumi|mia|juu ya|nukta|anajitambua|mgonjwa|ni)\b/gi;
+var EN_WORDS = /\b(bed|number|pressure|bp|pulse|temp|temperature|breathing|given|none|yes|over|point|the|is|and)\b/gi;
+function guessLang(text, before) {
+  const sw = (text.match(SW_WORDS) || []).length, en = (text.match(EN_WORDS) || []).length;
+  if (sw > en) return "sw";
+  if (en > sw) return "en";
+  return before === "sw" ? "sw" : "en";
+}
+function labelFor(answer, asked) {
+  if (!asked || SAYS_SKIP.test(answer) || SAYS_DONE.test(answer)) return "";
+  if (asked === "alert") return YES.test(answer) ? "alert" : "";
+  if (asked === "medications") return extract(answer).medications.length ? "" : "medications";
+  if (!BARE.test(answer)) return "";
+  return QUESTIONS[asked] ? asked : "";
+}
+function readable(messages, labels) {
+  return messages.filter((m) => m.role === "user").map((m, i) => {
+    const t = wordsToDigits(m.content);
+    const l = labels[i];
+    if (l === "alert") return `${t}, alert`;
+    return l && QUESTIONS[l] ? `${QUESTIONS[l].word} ${t.replace(/^\s*(?:(?:it'?s|it is|is|about|around|the|number|no\.?|ni|kama|namba|yake|ya)\s+)*/i, "")}` : t;
+  });
+}
+function caught(before, now2, lang) {
+  const sw = lang === "sw", out = [];
+  if (now2.bed && now2.bed !== before.bed) out.push(`${sw ? "kitanda" : "bed"} ${now2.bed}`);
+  if (now2.patient_ref && now2.patient_ref !== before.patient_ref) out.push(`IP ${now2.patient_ref}`);
+  if (now2.bp_systolic && now2.bp_systolic !== before.bp_systolic) out.push(`${sw ? "presha" : "BP"} ${now2.bp_systolic} ${sw ? "juu ya" : "over"} ${now2.bp_diastolic ?? "?"}`);
+  for (const [k, en, swl] of [
+    ["pulse_bpm", "pulse", "mapigo"],
+    ["temp_c", "temp", "joto"],
+    ["spo2_pct", "SpO2", "SpO2"],
+    ["resp_rate", "breathing", "kupumua"],
+    ["fetal_heart_bpm", "fetal heart", "moyo wa mtoto"]
+  ])
+    if (now2[k] != null && now2[k] !== before[k]) out.push(`${sw ? swl : en} ${now2[k]}`);
+  if (now2.alert !== null && now2.alert !== before.alert) out.push(now2.alert ? sw ? "anajitambua" : "alert" : sw ? "amechanganyikiwa" : "confused");
+  if (now2.medications.length > before.medications.length) out.push(`${sw ? "dawa" : "given"} ${now2.medications.slice(before.medications.length).join(", ")}`);
+  return out;
+}
+var CONTROL_ONLY = new RegExp(`^\\s*(?:${SAYS_SKIP.source}|${SAYS_DONE.source}|\\s|[.,!])*\\s*$`, "i");
+var has = (x) => x !== null && x !== void 0 && x !== "" && !(Array.isArray(x) && !x.length);
+function missing(e, ward, skipped) {
+  const keys = LEAVING.has(e.event) ? ["bed", "patient_ref"] : [
+    "bed",
+    "patient_ref",
+    "bp",
+    "pulse_bpm",
+    "temp_c",
+    "spo2_pct",
+    "resp_rate",
+    "alert",
+    .../matern|labou?r|leba|uzazi/i.test(ward) ? ["fetal_heart_bpm"] : [],
+    "medications"
+  ];
+  return keys.filter((k) => !skipped.includes(k) && !has(k === "bp" ? e.bp_systolic : e[k]));
+}
+function heard(nurseText) {
+  const numbers = new Set((nurseText.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => parseFloat(n.replace(",", "."))));
+  const squashed = nurseText.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return { numbers, squashed, lower: nurseText.toLowerCase() };
+}
+function acceptFields(fields, nurseText) {
+  const f2 = fields && typeof fields === "object" ? fields : {};
+  const h = heard(nurseText);
+  const out = {};
+  for (const k of NUMBER_KEYS) {
+    const n = Number(f2[k]);
+    if (f2[k] !== null && f2[k] !== void 0 && f2[k] !== "" && Number.isFinite(n) && h.numbers.has(n)) out[k] = n;
+  }
+  for (const k of ["bed", "patient_ref"]) {
+    const s = String(f2[k] ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+    if (s && h.squashed.includes(s)) out[k] = s;
+  }
+  if (EVENTS2.includes(String(f2.event))) out.event = String(f2.event);
+  if (typeof f2.alert === "boolean") out.alert = f2.alert;
+  if (Array.isArray(f2.medications)) {
+    const meds = f2.medications.map((m) => String(m).trim().slice(0, 60)).filter((m) => m && h.lower.includes(m.toLowerCase().split(/\s+/)[0]));
+    if (meds.length) out.medications = meds.slice(0, 10);
+  }
+  if (typeof f2.notes === "string" && f2.notes.trim()) out.notes = f2.notes.trim().slice(0, 400);
+  return out;
+}
+function readBack(e, lang) {
+  const sw = lang === "sw";
+  const parts = [];
+  if (e.bed) parts.push(`${sw ? "kitanda" : "bed"} ${e.bed}`);
+  if (e.patient_ref) parts.push(`IP ${e.patient_ref}`);
+  if (e.bp_systolic) parts.push(`${sw ? "presha" : "BP"} ${e.bp_systolic} ${sw ? "juu ya" : "over"} ${e.bp_diastolic ?? "?"}`);
+  if (e.pulse_bpm != null) parts.push(`${sw ? "mapigo" : "pulse"} ${e.pulse_bpm}`);
+  if (e.temp_c != null) parts.push(`${sw ? "joto" : "temp"} ${e.temp_c}`);
+  if (e.spo2_pct != null) parts.push(`SpO2 ${e.spo2_pct}`);
+  if (e.resp_rate != null) parts.push(`${sw ? "kupumua" : "breathing"} ${e.resp_rate}`);
+  if (e.fetal_heart_bpm != null) parts.push(`${sw ? "moyo wa mtoto" : "fetal heart"} ${e.fetal_heart_bpm}`);
+  if (e.medications.length) parts.push(`${sw ? "dawa" : "given"} ${e.medications.join(", ")}`);
+  return (sw ? "Nimeandika: " : "Here's what I have: ") + (parts.join(", ") || (sw ? "hakuna vipimo" : "no readings")) + (sw ? ". Tafadhali kagua visanduku kisha uidhinishe." : ". Please check the boxes, then approve.");
+}
+var SYSTEM = `You are HatuaCare's charting helper. A nurse or midwife in a Kenyan hospital is talking to you to fill ONE row of the ward's Kardex sheet. Talk like a kind, quick colleague at the nurses' station.
+
+Return JSON only: {"fields": {...}, "skipped": [...], "say": "...", "done": false}
+
+fields: every value the nurse actually said in this whole conversation, with these keys only: bed, patient_ref, event (observation | admission | ready_for_discharge | discharge | transfer | death), bp_systolic, bp_diastolic, pulse_bpm, temp_c, resp_rate, spo2_pct, pain_score, blood_sugar_mmol, urine_ml, fetal_heart_bpm, cervix_cm, contractions_per_10min, medications (list of strings), alert (true if alert or oriented, false if confused, drowsy or unresponsive), notes (one short Kardex sentence from her words). Numbers as digits. If she corrects a value, use the corrected one. NEVER guess or fill in a value she did not say.
+skipped: keys from the missing list that she said she doesn't have, didn't take, or that don't apply ("none", "sina", "hakuna"). Use "bp" for blood pressure.
+say: what you say next, spoken aloud: one or two short sentences. Ask for the next one or two columns from the missing list, in order. Don't read back every number. If a reading sounds impossible (temp 83, SpO2 104, pulse 900), ask her to say it again.
+done: true when the missing list is empty, or she says that's all, basi or imetosha.
+
+Rules:
+- Reply in the language she uses: English, Kiswahili or a mix.
+- Never ask for or repeat a patient's name. If she says one, don't repeat it; remind her to use the bed and IP number.
+- Don't give a diagnosis or a drug dose. HatuaCare shows the warnings itself.`;
+async function askModel(messages, ward, have, still) {
+  const c = config();
+  if (!c.key) return null;
+  const filled = Object.entries(toRow(have)).filter(([k, x]) => has(x) && !["transcript", "recorded_at", "flags", "news_score", "notes"].includes(k)).map(([k, x]) => `${k}=${x}`).join(", ");
+  try {
+    const r = await fetch(`${c.url}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${c.key}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(2e4),
+      body: JSON.stringify({
+        model: c.model,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SYSTEM },
+          ...messages,
+          { role: "system", content: `Ward: ${ward || "not said"}. Filled so far: ${filled || "nothing"}. Still missing, in order: ${still.map((k) => QUESTIONS[k].label).join(", ") || "nothing"}. Keys for the missing list: ${still.join(", ") || "none"}.` }
+        ]
+      })
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const text = d.choices?.[0]?.message?.content || "";
+    const out = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    return { ...out, model: c.model };
+  } catch {
+    return null;
+  }
+}
+async function turn(messages, ward, langIn, stateIn) {
+  const userMsgs = messages.filter((m2) => m2.role === "user");
+  const state = {
+    skipped: (stateIn.skipped || []).filter((k) => k in QUESTIONS),
+    asked: stateIn.asked && stateIn.asked in QUESTIONS ? stateIn.asked : "",
+    warned: (stateIn.warned || []).map(String).slice(0, 20),
+    labels: (Array.isArray(stateIn.labels) ? stateIn.labels : []).map((l) => String(l) in QUESTIONS ? String(l) : "").slice(0, userMsgs.length),
+    lang: stateIn.lang === "sw" ? "sw" : "en"
+  };
+  const last = userMsgs.at(-1)?.content || "";
+  const lang = langIn === "sw" || langIn === "en" ? langIn : guessLang(userMsgs.map((x) => x.content).join(" "), state.lang);
+  state.lang = lang;
+  if (!userMsgs.length) {
+    return {
+      say: GREETING[lang],
+      done: false,
+      row: null,
+      missing: [QUESTIONS.bed.label, QUESTIONS.patient_ref.label],
+      state: { ...state, asked: "bed" },
+      ai: false,
+      lang,
+      voice: Boolean(config().key)
+    };
+  }
+  while (state.labels.length < userMsgs.length - 1) state.labels.push("");
+  state.labels[userMsgs.length - 1] = labelFor(wordsToDigits(last), state.asked);
+  const said = readable(messages, state.labels);
+  const nurseText = said.join(". ");
+  const before = extract(said.slice(0, -1).join(". "), ward);
+  const e = extract(nurseText, ward);
+  let still = missing(e, ward, state.skipped);
+  let ui = 0;
+  const forModel = messages.map((m2) => m2.role === "user" ? { role: m2.role, content: said[ui++] } : m2);
+  const m = await askModel(forModel, ward, e, still);
+  let say = "", done = false;
+  const skippedNow = state.asked && SAYS_SKIP.test(last) && !state.skipped.includes(state.asked);
+  if (m) {
+    Object.assign(e, acceptFields(m.fields, nurseText));
+    for (const k of Array.isArray(m.skipped) ? m.skipped.map(String) : []) if (k in QUESTIONS && !state.skipped.includes(k)) state.skipped.push(k);
+    say = String(m.say || "").slice(0, 400);
+    done = m.done === true;
+  } else if (skippedNow) {
+    state.skipped.push(state.asked);
+  }
+  if (!e.notes) e.notes = userMsgs.filter((x) => !CONTROL_ONLY.test(x.content)).map((x) => x.content).join(". ").slice(0, 400);
+  rescore(e);
+  still = missing(e, ward, state.skipped);
+  if (!still.length || SAYS_DONE.test(last)) done = true;
+  const fresh = e.flags.filter((f2) => !state.warned.includes(f2));
+  state.warned.push(...fresh);
+  const warning = fresh.length ? `${lang === "sw" ? "Tahadhari" : "Warning"}: ${fresh.join(". ")}. ` : "";
+  if (done) say = readBack(e, lang);
+  else if (!say) {
+    const n = userMsgs.length;
+    const got = caught(before, e, lang);
+    const next = QUESTIONS[still[0]];
+    const ask2 = next[lang];
+    if (got.length) say = `${ACK[lang][n % ACK[lang].length]}, ${got.join(", ")}. ${ask2}`;
+    else if (skippedNow) say = `${SKIPPED[lang]} ${ask2}`;
+    else if (state.asked === still[0]) say = `${SORRY[lang][n % 2]} ${ask2} ${lang === "sw" ? "Kwa mfano" : "For example"}, "${next.eg[lang === "sw" ? 1 : 0]}".`;
+    else say = ask2;
+  }
+  state.asked = done ? "" : still[0] || "";
+  return {
+    say: warning + say,
+    done,
+    row: toRow(e),
+    missing: still.map((k) => QUESTIONS[k].label),
+    state,
+    ai: Boolean(m),
+    model: m?.model || "",
+    lang,
+    voice: Boolean(config().key)
+  };
+}
+async function speech(text) {
+  const c = config();
+  const input = text.trim().slice(0, 200);
+  if (!c.key || !input) return null;
+  try {
+    const r = await fetch(`${c.url}/audio/speech`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${c.key}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(15e3),
+      body: JSON.stringify({
+        model: process.env.TTS_MODEL || "canopylabs/orpheus-v1-english",
+        voice: process.env.TTS_VOICE || "hannah",
+        input,
+        response_format: "wav"
+      })
+    });
+    if (!r.ok) {
+      console.error("[HatuaCare] voice:", r.status, (await r.text()).slice(0, 200));
+      return null;
+    }
+    return await r.arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+function cleanMessages(input) {
+  return (Array.isArray(input) ? input : []).filter((m) => !!m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string").map((m) => ({ role: m.role, content: m.content.slice(0, 1e3) })).slice(-30);
+}
+
+// server/lib/words.json
 var words_default = {
   order: [
     "Summary",
@@ -2368,7 +2260,7 @@ var words_default = {
   }
 };
 
-// netlify/lib/views.ts
+// server/lib/views.ts
 var ORDER = words_default.order;
 var ABOUT = words_default.about;
 function links(base, gids) {
@@ -2503,7 +2395,7 @@ function view(tab, d) {
   return { ...base, columns: isP ? PATIENT_COLS : SUPPLY_COLS, rows };
 }
 
-// netlify/functions/api.mts
+// server/api.mts
 var COOKIE = "hc_session";
 var json = (data, status2 = 200, headers = {}) => new Response(JSON.stringify(data), { status: status2, headers: { "Content-Type": "application/json", ...headers } });
 var VITALS = [
@@ -2533,11 +2425,13 @@ async function load(parts) {
   const cat = loadCatalogue(items.length ? items : null);
   return { notes, ledger, cat };
 }
-var api_default = async (req, _ctx) => {
+var api_default = async (req) => {
+  const path = new URL(req.url).pathname.replace(/^\/api/, "") || "/";
   const early = readSession(cookie(req, COOKIE));
-  const ws = early ? await wsForEmail(early.email) : null;
+  const ws = early && !path.startsWith("/auth/") && !isEnvUser(early.email) ? await wsForEmail(early.email) : null;
   return runWs(ws, () => handle(req, ws));
 };
+var SIGNED_OUT = `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`;
 async function handle(req, ws) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, "") || "/";
@@ -2547,16 +2441,16 @@ async function handle(req, ws) {
   try {
     if (path === "/status") {
       const jarvis = process.env.OPENJARVIS_URL;
-      let speech = { available: false };
+      let speech2 = { available: false };
       if (jarvis) {
         try {
-          speech = await (await fetch(`${jarvis}/v1/speech/health`)).json();
+          speech2 = await (await fetch(`${jarvis}/v1/speech/health`)).json();
         } catch {
         }
       }
       return json({
         openjarvis_url: jarvis || "",
-        speech,
+        speech: speech2,
         sheet_connected: linked(),
         sheet_url: sheetUrl(),
         facility: ws?.facility || process.env.HATUA_FACILITY || "",
@@ -2568,7 +2462,9 @@ async function handle(req, ws) {
     if (path === "/auth/request" && method === "POST") return json(await requestCode(String(body.email || body.phone || "")));
     if (path === "/auth/register" && method === "POST") {
       const email = String(body.email || "");
-      if (await knownEmail(email)) return json({ ok: false, reason: "exists", message: "This email already has an account. Choose Sign in." });
+      const invitedOnly = await onlyInvited(email);
+      if (!invitedOnly && await knownEmail(email)) return json({ ok: false, reason: "exists", message: "This email already has an account. Choose Sign in." });
+      if (invitedOnly) await dropInvite(email);
       const r = await register(body);
       if (!r.ok) return json(r);
       return json(await requestCode(email));
@@ -2586,9 +2482,10 @@ async function handle(req, ws) {
     if (path === "/auth/me") {
       if (!authOn) return json({ signed_in: true, name: "Demo", role: "", auth: false });
       const s = readSession(cookie(req, COOKIE));
+      if (s && await revoked(s.email)) return json({ signed_in: false, auth: true }, 200, { "Set-Cookie": SIGNED_OUT });
       return json({ signed_in: Boolean(s), ...s || {}, auth: true });
     }
-    if (path === "/auth/logout") return json({ ok: true }, 200, { "Set-Cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure` });
+    if (path === "/auth/logout" && method === "POST") return json({ ok: true }, 200, { "Set-Cookie": SIGNED_OUT });
     if (path === "/auth/state") return json({ status: await status(url.searchParams.get("email") || "") });
     if (path === "/auth/decide") {
       const phone = await demoDecide(url.searchParams.get("token") || "", url.searchParams.get("choice") || "");
@@ -2597,6 +2494,7 @@ async function handle(req, ws) {
     }
     const me = readSession(cookie(req, COOKIE));
     if (authOn && !me) return json({ detail: "Please sign in" }, 401);
+    if (authOn && me && await revoked(me.email)) return json({ detail: "Please sign in" }, 401, { "Set-Cookie": SIGNED_OUT });
     const who = me?.role || "Nurse";
     if (path === "/transcribe") {
       const jarvis = process.env.OPENJARVIS_URL;
@@ -2616,6 +2514,28 @@ async function handle(req, ws) {
       row.next_rows = { Patients: notes.length + 2, Supplies: ledger.length + 2 };
       row.sheet_preview = { Patients: patientToSheet(row), Supplies: supplies.map((x) => supplyToSheet({ ...x })) };
       return json(row);
+    }
+    if (path === "/talk" && method === "POST") {
+      const t = await turn(
+        cleanMessages(body.messages),
+        String(body.ward || "").slice(0, 40),
+        String(body.lang || ""),
+        body.state && typeof body.state === "object" ? body.state : {}
+      );
+      if (t.row) {
+        const row = t.row;
+        row.facility = ws?.facility || process.env.HATUA_FACILITY || "";
+        row.is_patient_note = true;
+        row.supplies = [];
+        row.sheet_preview = { Patients: patientToSheet(row), Supplies: [] };
+        if (t.done) row.next_rows = { Patients: (await load(["notes"])).notes.length + 2 };
+      }
+      return json(t);
+    }
+    if (path === "/speak" && method === "POST") {
+      const audio = await speech(String(body.text || ""));
+      if (!audio) return json({ detail: "No natural voice set up" }, 404);
+      return new Response(audio, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
     }
     if (path === "/approve" && method === "POST") {
       const row = { ...body.row };
@@ -2656,6 +2576,7 @@ async function handle(req, ws) {
     if (path.startsWith("/onboard/") && method === "POST") {
       if (!ws) return json({ detail: "This workspace was set up by the admin." }, 400);
       if (ws.owner !== me?.email) return json({ detail: "Only the person who set up the facility can change this." }, 403);
+      if (isDemo(me?.email)) return json({ detail: "The demo is shared by every visitor, so its set-up can't be changed. Create an account for your facility to try set-up." }, 403);
       const step = path.slice("/onboard/".length);
       if (step === "facility") {
         ws.facility = String(body.facility || ws.facility).replace(/[<>]/g, "").trim().slice(0, 80) || ws.facility;
@@ -2678,7 +2599,7 @@ async function handle(req, ws) {
         ws.secret = "";
         ws.steps.sheet = true;
       } else if (step === "team") {
-        const added = await addStaff(ws, body.people || []);
+        const added = await addStaff(ws, body.people || [], (e) => runWs(null, () => knownEmail(e)));
         ws.steps.team = true;
         await saveWs(ws);
         return json({ ok: true, added, ...publicWs(ws), staff: await staffOf(ws) });
@@ -2779,7 +2700,7 @@ async function addRow(tab, b, who) {
   throw new Error("Rows can only be added to Supplies and Items.");
 }
 
-// netlify/vercel-entry.ts
+// server/vercel-entry.ts
 var vercel_entry_default = {
   fetch: (req) => {
     const u = new URL(req.url);
@@ -2789,7 +2710,7 @@ var vercel_entry_default = {
       u.pathname = "/api/" + p;
       req = new Request(u, req);
     }
-    return api_default(req, {});
+    return api_default(req);
   }
 };
 export {

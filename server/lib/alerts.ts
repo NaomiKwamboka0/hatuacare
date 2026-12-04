@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 
 import { nowLocal, wall } from "./extract"
 import { capacity } from "./reports"
+import { curWs } from "./ctx"
 import { append, linked } from "./sheet"
 import { getJSON, setJSON } from "./store"
 import { stockStatus, type Item } from "./supplies"
@@ -71,20 +72,27 @@ export async function build(notes: R[], ledger: R[], cat: Item[], now = nowLocal
         goto: { tab: "Supplies", filters: { Ward: s.ward, Item: s.item } } })
     }
   }
-  const done = await getJSON<Record<string, unknown>>("alerts-done", {})
+  const done = await getJSON<Record<string, unknown>>(stateKey("alerts-done"), {})
   const order = { urgent: 0, action: 1, info: 2 }
   return out.filter((a) => !(a.id in done)).sort((a, b) => order[a.level] - order[b.level])
 }
 
+// "Done" and "emailed" are kept per facility (ws:<id>:…), the same way sheet.ts keeps rows: alert ids are the same in
+// every facility (same ward and item), so one shared list let one facility hide another facility's alerts.
+const stateKey = (name: string) => { const w = curWs(); return w ? `ws:${w.id}:${name}` : name }
+const KEEP_STATE = 500
+const newest = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).slice(-KEEP_STATE))
+
 export async function markDone(alertId: string, by: string) {
-  const done = await getJSON<Record<string, unknown>>("alerts-done", {})
+  if (!/^[\w-]{1,64}$/.test(alertId)) return
+  const done = await getJSON<Record<string, unknown>>(stateKey("alerts-done"), {})
   done[alertId] = { by, at: nowLocal() }
-  await setJSON("alerts-done", done)
+  await setJSON(stateKey("alerts-done"), newest(done))
 }
 
 /** Urgent alerts the team hasn't heard about: logged in the sheet's Alerts tab, which emails TEAM_EMAILS. */
 export async function notifyTeam(alerts: Alert[]) {
-  const sent = await getJSON<Record<string, string>>("alerts-sent", {})
+  const sent = await getJSON<Record<string, string>>(stateKey("alerts-sent"), {})
   const fresh = alerts.filter((a) => a.level === "urgent" && !(a.id in sent))
   if (!fresh.length) return { notified: 0 }
   if (!linked()) return { notified: 0, pending: fresh.length }
@@ -93,7 +101,7 @@ export async function notifyTeam(alerts: Alert[]) {
     await append("Alerts", cols, fresh.map((a) => ({ Time: nowLocal().replace("T", " "), Level: a.level, Alert: a.title,
       Who: a.who, "What to do": a.do.join(" / "), Why: a.why })))
     for (const a of fresh) sent[a.id] = nowLocal()
-    await setJSON("alerts-sent", sent)
+    await setJSON(stateKey("alerts-sent"), newest(sent))
     return { notified: fresh.length }
   } catch {
     return { notified: 0, pending: fresh.length }

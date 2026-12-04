@@ -10,4 +10,4 @@ queue.jsonl
 web/node_modules/
 web/dist/
 node_modules/
-.netlify/
+.vercel/

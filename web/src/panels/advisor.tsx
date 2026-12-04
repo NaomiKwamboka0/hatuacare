@@ -78,7 +78,7 @@ export function AdvisorPanel() {
               ))}
             </div>
             {info && !info.ready && (
-              <p className="text-xs text-muted-foreground">Not switched on yet: the admin adds a free GROQ_API_KEY in Netlify.</p>
+              <p className="text-xs text-muted-foreground">Not switched on yet: the admin adds a free GROQ_API_KEY in Vercel.</p>
             )}
           </div>
         )}
