@@ -1,4 +1,4 @@
-"""HatuaCare Advisor for the laptop server: same prompt and rules as netlify/lib/advisor.ts.
+"""HatuaCare Advisor for the laptop server: same prompt and rules as server/lib/advisor.ts.
 Works with any OpenAI-compatible model: Groq's free tier by default, or OpenJarvis on the ward laptop
 (ADVISOR_BASE_URL=http://127.0.0.1:8000/v1)."""
 

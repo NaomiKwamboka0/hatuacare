@@ -1,7 +1,6 @@
 // Small state that isn't ward data: sign-in codes, tries, workspaces, rows kept before a sheet is linked.
 // Upstash Redis when its keys are set (Vercel: add the Upstash Redis integration, it fills them in),
-// Netlify Blobs on Netlify, a plain Map when running tests locally.
-import { getStore } from "@netlify/blobs"
+// otherwise a plain Map that is lost when the server restarts (fine for tests and local runs).
 
 const mem = new Map<string, string>()
 const REDIS_URL = () => process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || ""
@@ -14,47 +13,18 @@ async function cmd(args: (string | number)[]): Promise<unknown> {
   return d.result
 }
 
-function store() {
-  try {
-    return getStore({ name: "hatuacare", consistency: "strong" })
-  } catch {
-    return null
-  }
-}
-
 export async function getJSON<T>(key: string, fallback: T): Promise<T> {
-  if (redis()) {
-    const raw = (await cmd(["GET", key])) as string | null
-    return raw ? (JSON.parse(raw) as T) : fallback
-  }
-  const s = store()
-  try {
-    const raw = s ? await s.get(key) : mem.get(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
-  } catch {
-    const raw = mem.get(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
-  }
+  const raw = redis() ? ((await cmd(["GET", key])) as string | null) : mem.get(key)
+  return raw ? (JSON.parse(raw) as T) : fallback
 }
 
 export async function setJSON(key: string, value: unknown) {
   if (redis()) { await cmd(["SET", key, JSON.stringify(value)]); return }
-  const s = store()
-  const raw = JSON.stringify(value)
-  try {
-    if (s) await s.set(key, raw)
-    else mem.set(key, raw)
-  } catch {
-    mem.set(key, raw)
-  }
+  mem.set(key, JSON.stringify(value))
 }
 
 export async function del(key: string) {
   if (redis()) { await cmd(["DEL", key]); return }
-  const s = store()
-  try {
-    if (s) await s.delete(key)
-  } catch { /* ignore */ }
   mem.delete(key)
 }
 
@@ -69,7 +39,7 @@ function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** Adds 1 to a counter and returns the new value. On Upstash Redis this is atomic (INCR), so parallel requests
- *  each get their own number. Netlify Blobs has no atomic add: there it is read-then-write, one at a time per server. */
+ *  each get their own number. Without Redis it is read-then-write, one at a time per server. */
 export async function incr(key: string, ttlSeconds: number): Promise<number> {
   if (redis()) {
     const n = Number(await cmd(["INCR", key]))

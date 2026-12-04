@@ -16,7 +16,7 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
-    "paths": { "@/*": ["./src/*"], "@shared/*": ["../netlify/lib/*"] },
+    "paths": { "@/*": ["./src/*"], "@shared/*": ["../server/lib/*"] },
 
     /* Linting */
     "noUnusedLocals": true,

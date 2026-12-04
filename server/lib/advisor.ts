@@ -36,7 +36,7 @@ function parse(text: string): R {
 
 export async function ask(messages: Msg[], answerNow: boolean, wardContext: string) {
   const c = config()
-  if (!c.key) throw new Error("The Advisor isn't switched on yet: add GROQ_API_KEY in Netlify.")
+  if (!c.key) throw new Error("The Advisor isn't switched on yet: add GROQ_API_KEY in Vercel.")
   const m = mode(messages, answerNow)
   const body = {
     model: c.model,

@@ -25,7 +25,7 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   return new Response(JSON.stringify({ ok: true, rows: [] }))
 }) as typeof fetch
 
-const api = (await import("../functions/api.mts")).default
+const api = (await import("../api.mts")).default
 const auth = await import("../lib/auth")
 
 async function call(method: string, path: string, body?: unknown, cookie = "") {

@@ -1,4 +1,4 @@
-// Sign in with a one-time code. Port of hatuacare/auth.py for Netlify.
+// Sign in with a one-time code. Port of hatuacare/auth.py in TypeScript.
 // Staff list = Users tab in the sheet; people sign in with their email. Code: 6 digits, works once, 60 seconds.
 // Three wrong codes → sign-in pauses for 15 minutes and the admin gets a Yes / No email (Brevo / Resend free tier, or the
 // sheet's Gmail). Yes ends the pause now; No keeps the person out until the admin lets them back in, and ends their sessions.

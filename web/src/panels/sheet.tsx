@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import {
-  ArrowDown, ArrowUp, ChevronDown, ExternalLink, Filter, Info, Link2, Plus, Search, X,
+  ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, CircleAlert, ExternalLink, Filter, Info, Link2, Plus, Search,
+  ShoppingCart, TriangleAlert, X,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -12,7 +13,8 @@ import { cn } from "@/lib/utils"
 import { sheet, type Cell, type SheetRow, type SheetTab, type SheetView, type SummaryCard } from "@/lib/api"
 
 const TABS: SheetTab[] = ["Summary", "Stock", "Patients", "Supplies", "Items", "Sources"]
-const COL_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+/** Rows that need someone to act. Used by the "Needs action" switch on Stock. */
+const NEEDS = "Out*|Order*|Too much*"
 
 /** "Order*" = starts with, "Expired|Wasted" = any of, else exact. */
 function matches(value: Cell, rule: string) {
@@ -20,12 +22,152 @@ function matches(value: Cell, rule: string) {
   return rule.split("|").some((r) => (r.endsWith("*") ? v.startsWith(r.slice(0, -1)) : v === r))
 }
 
-function todoClass(v: string) {
-  if (v.startsWith("Out")) return "bg-red-50 text-red-700 ring-red-200"
-  if (v.startsWith("Order")) return "bg-amber-50 text-amber-800 ring-amber-200"
-  if (v.startsWith("Too much")) return "bg-indigo-50 text-indigo-700 ring-indigo-200"
-  if (v === "OK") return "bg-slate-100 text-slate-700 ring-slate-200"
-  return ""
+const text = (v: Cell) => String(v ?? "").trim()
+const isNum = (v: Cell) => typeof v === "number" || (v !== "" && v != null && !isNaN(Number(v)))
+const num = (v: Cell) => (typeof v === "number" ? v.toLocaleString("en-KE") : text(v))
+
+function urgency(v: Cell) {
+  const s = text(v)
+  return s.startsWith("Out") ? 0 : s.startsWith("Order") ? 1 : s.startsWith("Too much") ? 2 : 3
+}
+
+/** "2026-12-02 13:37" becomes "Today 13:37", "Yesterday 13:37" or "2 Dec 13:37". */
+function when(v: Cell) {
+  const m = text(v).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/)
+  if (!m) return text(v)
+  const d = new Date(+m[1], +m[2] - 1, +m[3])
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const diff = Math.round((today.getTime() - d.getTime()) / 86_400_000)
+  const day = diff === 0 ? "Today" : diff === 1 ? "Yesterday" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+  return `${day} ${m[4]}`
+}
+
+const Quiet = ({ children }: { children: React.ReactNode }) => (
+  <p className="text-xs text-muted-foreground">{children}</p>
+)
+
+/** One chip. Colour lives in the small icon only, the words carry the meaning. */
+function Chip({ icon: Icon, tone, children }: { icon: typeof CircleAlert; tone: string; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1 text-xs font-medium">
+      <Icon className={cn("size-3.5 shrink-0", tone)} aria-hidden />
+      {children}
+    </span>
+  )
+}
+
+function TodoChip({ what, move }: { what: string; move: string }) {
+  const out = what.startsWith("Out")
+  const label = out ? what.replace(/^Out:?\s*/i, "").replace(/^./, (c) => c.toUpperCase()) : what
+  const [Icon, tone] = out ? [CircleAlert, "text-red-600"] : what.startsWith("Order") ? [ShoppingCart, "text-amber-700"] : [ArrowLeftRight, "text-indigo-600"]
+  return (
+    <div className="grid gap-1">
+      <div><Chip icon={Icon} tone={tone}>{label}</Chip></div>
+      {move && <Quiet>{move}</Quiet>}
+    </div>
+  )
+}
+
+/** A column as the reader sees it. One column can show several sheet columns. */
+type Col = {
+  label: string
+  sort?: string
+  right?: boolean
+  wide?: boolean
+  card?: "title" | "todo"
+  cell: (r: SheetRow) => React.ReactNode
+  hideInCard?: (r: SheetRow) => boolean
+}
+
+const g = (r: SheetRow, k: string) => r[k] as Cell
+
+function columnsFor(tab: SheetTab, raw: string[]): Col[] {
+  if (tab === "Stock") {
+    return [
+      {
+        label: "Item", sort: "Item", card: "title",
+        cell: (r) => (<><p className="font-medium">{text(g(r, "Item"))}</p><Quiet>{text(g(r, "Ward"))}</Quiet></>),
+      },
+      {
+        label: "In stock", sort: "In stock", right: true,
+        cell: (r) => (<><p className="tabular-nums">{num(g(r, "In stock"))}</p>
+          {text(g(r, "Used per day")) && <Quiet>{num(g(r, "Used per day"))} a day</Quiet>}</>),
+      },
+      { label: "Days left", sort: "Days left", right: true, cell: (r) => <span className="tabular-nums">{num(g(r, "Days left"))}</span> },
+      {
+        label: "To do", sort: "What to do", card: "todo",
+        hideInCard: (r) => text(g(r, "What to do")) === "OK" || !text(g(r, "What to do")),
+        cell: (r) => text(g(r, "What to do")) === "OK" || !text(g(r, "What to do"))
+          ? <span className="sr-only">OK</span>
+          : <TodoChip what={text(g(r, "What to do"))} move={text(g(r, "Move"))} />,
+      },
+    ]
+  }
+  if (tab === "Supplies") {
+    return [
+      {
+        label: "Item", sort: "Item", card: "title",
+        cell: (r) => (<><p className="font-medium">{text(g(r, "Item"))}</p>
+          <Quiet>{[text(g(r, "Ward")), text(g(r, "What was said")) && `“${text(g(r, "What was said"))}”`].filter(Boolean).join(" · ")}</Quiet></>),
+      },
+      {
+        label: "Quantity", sort: "Qty", right: true,
+        cell: (r) => {
+          const what = text(g(r, "What happened")), exp = text(g(r, "Expiry date"))
+          return (<><p className="font-medium tabular-nums">{num(g(r, "Qty"))}</p>
+            {what && what !== "Used" && <p className="text-xs font-medium">{what.toLowerCase()}</p>}
+            {exp && <Quiet>expires {exp}</Quiet>}</>)
+        },
+      },
+      { label: "When", sort: "Time", cell: (r) => <span title={text(g(r, "Time"))} className="whitespace-nowrap">{when(g(r, "Time"))}</span> },
+    ]
+  }
+  if (tab === "Patients") {
+    const vitals = (r: SheetRow) => [["BP", "BP"], ["Pulse", "Pulse"], ["Temp", "Temp °C"], ["SpO2", "SpO2 %"], ["", "Other readings"]]
+      .map(([l, k]) => [l, text(g(r, k))] as const).filter(([, v]) => v)
+    return [
+      {
+        label: "Patient", sort: "Bed", card: "title",
+        cell: (r) => (<><p className="font-medium">{text(g(r, "Bed")) ? `Bed ${text(g(r, "Bed"))}` : "No bed given"}</p>
+          <Quiet>{[text(g(r, "IP No.")) && `IP ${text(g(r, "IP No."))}`, text(g(r, "Ward"))].filter(Boolean).join(" · ")}</Quiet></>),
+      },
+      {
+        label: "What happened", sort: "What happened",
+        cell: (r) => (<><p>{text(g(r, "What happened"))}</p>
+          {text(g(r, "Medicine given")) && <Quiet>Medicine: {text(g(r, "Medicine given"))}</Quiet>}
+          {text(g(r, "Note")) && <Quiet>{text(g(r, "Note"))}</Quiet>}</>),
+        wide: true,
+      },
+      {
+        label: "Vitals",
+        hideInCard: (r) => vitals(r).length === 0,
+        cell: (r) => (
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5">
+            {vitals(r).map(([l, v]) => (
+              <span key={l + v} className="whitespace-nowrap">{l && <span className="text-muted-foreground">{l} </span>}<span className="tabular-nums">{v}</span></span>
+            ))}
+          </p>
+        ),
+      },
+      {
+        label: "When", sort: "Time",
+        cell: (r) => (<><p className="whitespace-nowrap" title={text(g(r, "Time"))}>{when(g(r, "Time"))}</p>
+          {text(g(r, "Approved by")) && <Quiet>Approved by {text(g(r, "Approved by"))}</Quiet>}</>),
+      },
+      {
+        label: "Warning", sort: "Warning", card: "todo",
+        hideInCard: (r) => !text(g(r, "Warning")),
+        cell: (r) => text(g(r, "Warning")) ? <Chip icon={TriangleAlert} tone="text-red-600">{text(g(r, "Warning"))}</Chip> : <span className="sr-only">No warning</span>,
+      },
+    ]
+  }
+  // Items, Sources and anything new: show the sheet's own columns, without the spreadsheet furniture.
+  return raw.map((c, i) => ({
+    label: c, sort: c, card: i === 0 ? ("title" as const) : undefined,
+    right: undefined,
+    wide: ["Note", "What was said", "Notes", "Used for", "Other names", "Move"].includes(c),
+    cell: (r: SheetRow) => <CellView col={c} value={g(r, c)} />,
+  }))
 }
 
 function CellView({ col, value }: { col: string; value: Cell }) {
@@ -38,14 +180,30 @@ function CellView({ col, value }: { col: string; value: Cell }) {
       </a>
     )
   }
-  if ((col === "What to do" || col === "Warning") && v) {
-    const cls = col === "Warning" ? "bg-red-50 text-red-700 ring-red-200" : todoClass(String(v))
-    return <span className={cn("rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset", cls)}>{String(v)}</span>
-  }
   return <>{typeof v === "number" ? v.toLocaleString("en-KE") : String(v)}</>
 }
 
-const isNum = (v: Cell) => typeof v === "number" || (v !== "" && v != null && !isNaN(Number(v)))
+/** The one small control on a row: open it in Google Sheets, or jump to where a number comes from. */
+function RowAction({ row, label, onGoto }: { row: SheetRow; label: string; onGoto: (g: { tab: SheetTab; filters: Record<string, string> }) => void }) {
+  const cls = "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+  const source = row._source
+  if (row._link) {
+    return (
+      <a href={row._link} target="_blank" rel="noopener noreferrer" className={cls}
+        title={`${source ?? ""} · open this row in Google Sheets`.replace(/^ · /, "")} aria-label={`Open ${label} in Google Sheets`}>
+        <ExternalLink className="size-4" />
+      </a>
+    )
+  }
+  if (row._goto) {
+    return (
+      <button className={cls} title={source} aria-label={`See where ${label} comes from`} onClick={() => onGoto(row._goto!)}>
+        <Link2 className="size-4" />
+      </button>
+    )
+  }
+  return null
+}
 
 export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKey = 0 }: {
   initialTab?: SheetTab; initialFilters?: Record<string, string>; syncKey?: number
@@ -88,6 +246,8 @@ export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKe
     return o
   }, [data])
 
+  const cols = useMemo(() => columnsFor(tab, data?.columns ?? []), [tab, data])
+
   const rows = useMemo(() => {
     let r = data?.rows ?? []
     for (const [c, v] of Object.entries(filters)) if (v) r = r.filter((row) => matches(row[c] as Cell, v))
@@ -101,11 +261,20 @@ export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKe
         const cmp = isNum(x) && isNum(y) ? Number(x) - Number(y) : String(x ?? "").localeCompare(String(y ?? ""))
         return cmp * sort.dir
       })
+    } else if (tab === "Stock") {
+      // the question people open this with: what needs me today? Worst first.
+      r = [...r].sort((a, b) => urgency(a["What to do"] as Cell) - urgency(b["What to do"] as Cell)
+        || Number(a["Days left"] ?? 0) - Number(b["Days left"] ?? 0))
+    } else if (tab === "Patients") {
+      r = [...r].sort((a, b) => Number(!text(a.Warning as Cell)) - Number(!text(b.Warning as Cell)))
     }
     return r
-  }, [data, filters, q, sort])
+  }, [data, filters, q, sort, tab])
 
-  const activeFilters = Object.entries(filters).filter(([, v]) => v)
+  const needsOn = filters["What to do"] === NEEDS
+  const toolbarFilters = (data?.filters ?? []).filter((c) => !(tab === "Stock" && c === "What to do") && !(tab === "Supplies" && c === "Item"))
+
+  const activeFilters = Object.entries(filters).filter(([, v]) => v && !(tab === "Stock" && v === NEEDS))
 
   return (
     <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
@@ -155,7 +324,7 @@ export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKe
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input className="h-8 bg-background pl-8" placeholder="Search this tab" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          {data?.filters.map((c) => (
+          {toolbarFilters.map((c) => (
             <NativeSelect key={c} size="sm" className="bg-background" aria-label={`Filter by ${c}`}
               value={options[c]?.includes(filters[c] ?? "") || !filters[c] ? (filters[c] ?? "") : ""}
               onChange={(e) => setFilters((f) => ({ ...f, [c]: e.target.value }))}>
@@ -163,6 +332,12 @@ export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKe
               {options[c]?.map((o) => <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>)}
             </NativeSelect>
           ))}
+          {tab === "Stock" && (
+            <Button size="sm" variant={needsOn ? "default" : "outline"} aria-pressed={needsOn}
+              onClick={() => setFilters((f) => ({ ...f, "What to do": needsOn ? "" : NEEDS }))}>
+              Needs action only
+            </Button>
+          )}
           {data?.can_add && (
             <Button size="sm" onClick={() => setAdding((a) => !a)}>
               <Plus /> Add row
@@ -191,37 +366,87 @@ export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKe
         {!data && <p className="p-6 text-sm text-muted-foreground">Loading…</p>}
         {data && tab === "Summary" && <SummaryGrid cards={data.cards ?? []} onOpen={(c) => go(c.goto.tab, c.goto.filters)} />}
         {data && tab !== "Summary" && (
-          <div className="max-h-[60vh] overflow-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 bg-muted text-left">
-                <tr className="text-[11px] text-muted-foreground">
-                  <th className="w-10 border-r border-b bg-muted" />
-                  {data.columns.map((c, i) => (
-                    <th key={c} className="border-r border-b px-2 py-0.5 text-center font-normal">{COL_LETTERS[i]}</th>
-                  ))}
-                </tr>
-                <tr>
-                  <th className="border-r border-b bg-muted px-2 py-1.5 text-center text-[11px] font-normal text-muted-foreground">1</th>
-                  {data.columns.map((c) => (
-                    <th key={c} className="border-r border-b px-2 py-1.5 font-semibold whitespace-nowrap">
-                      <button className="inline-flex items-center gap-1"
-                        onClick={() => setSort((s) => (s?.col === c ? (s.dir === 1 ? { col: c, dir: -1 } : null) : { col: c, dir: 1 }))}>
-                        {c}
-                        {sort?.col === c && (sort.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 && (
-                  <tr><td colSpan={data.columns.length + 1} className="p-6 text-center text-muted-foreground">No rows match.</td></tr>
+          <div className="@container">
+            {rows.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                {data.rows.length === 0 ? (
+                  <p>Nothing in {tab} yet. Rows appear here when notes are approved or added in the Google Sheet.</p>
+                ) : (
+                  <>
+                    <p>No rows match{q.trim() ? ` "${q.trim()}"` : ""}{activeFilters.length || needsOn ? " with these filters" : ""}.</p>
+                    <Button className="mt-3" size="sm" variant="outline" onClick={() => { setQ(""); setFilters({}) }}>Clear search and filters</Button>
+                  </>
                 )}
-                {rows.map((r, i) => (
-                  <Row key={i} n={i + 2} row={r} cols={data.columns} onGoto={(g) => go(g.tab, g.filters)} />
-                ))}
-              </tbody>
-            </table>
+              </div>
+            ) : (
+              <>
+                <div className={cn("relative hidden max-h-[60vh] overflow-auto", tab === "Items" ? "@4xl:block" : "@2xl:block")}>
+                  <table className="w-full border-collapse text-sm" aria-label={`${tab} in the ward sheet`}>
+                    <thead className="sticky top-0 z-10 bg-muted text-left">
+                      <tr>
+                        {cols.map((c) => {
+                          const on = c.sort && sort?.col === c.sort
+                          return (
+                            <th key={c.label} scope="col" aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : undefined}
+                              className={cn("border-b px-3 py-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground", c.right && "text-right")}>
+                              {c.sort ? (
+                                <button className={cn("inline-flex items-center gap-1 hover:text-foreground", c.right && "flex-row-reverse")}
+                                  onClick={() => setSort((s) => (s && s.col === c.sort ? (s.dir === 1 ? { col: c.sort!, dir: -1 } : null) : { col: c.sort!, dir: 1 }))}>
+                                  {c.label}
+                                  {on && (sort!.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                                </button>
+                              ) : c.label}
+                            </th>
+                          )
+                        })}
+                        <th scope="col" className="w-10 border-b"><span className="sr-only">Open row</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r, i) => {
+                        const label = text(r[data.columns[0]] as Cell) || `row ${i + 1}`
+                        return (
+                          <tr key={i} className="hover:bg-accent/30">
+                            {cols.map((c) => (
+                              <td key={c.label} className={cn("border-b px-3 py-2.5 align-top", c.right && "text-right", c.wide && "min-w-48")}>
+                                {c.cell(r)}
+                              </td>
+                            ))}
+                            <td className="border-b px-1 py-1.5 align-top text-right"><RowAction row={r} label={label} onGoto={(x) => go(x.tab, x.filters)} /></td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <ul className={cn("divide-y", tab === "Items" ? "@4xl:hidden" : "@2xl:hidden")}>
+                  {rows.map((r, i) => {
+                    const label = text(r[data.columns[0]] as Cell) || `row ${i + 1}`
+                    const title = cols.find((c) => c.card === "title") ?? cols[0]
+                    const todo = cols.filter((c) => c.card === "todo" && !c.hideInCard?.(r))
+                    const rest = cols.filter((c) => c !== title && c.card !== "todo" && !c.hideInCard?.(r))
+                    return (
+                      <li key={i} className="grid gap-2 px-4 py-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">{title.cell(r)}</div>
+                          <RowAction row={r} label={label} onGoto={(x) => go(x.tab, x.filters)} />
+                        </div>
+                        {todo.map((c) => <div key={c.label}>{c.cell(r)}</div>)}
+                        <dl className="grid gap-1 text-sm">
+                          {rest.map((c) => (
+                            <div key={c.label} className="grid grid-cols-[6.5rem_1fr] gap-2">
+                              <dt className="text-xs text-muted-foreground">{c.label}</dt>
+                              <dd className="min-w-0">{c.cell(r)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -242,40 +467,6 @@ export function SheetPanel({ initialTab = "Summary", initialFilters = {}, syncKe
         </span>
       </div>
     </div>
-  )
-}
-
-function Row({ n, row, cols, onGoto }: {
-  n: number; row: SheetRow; cols: string[]; onGoto: (g: { tab: SheetTab; filters: Record<string, string> }) => void
-}) {
-  const source = row._source
-  return (
-    <tr className="group hover:bg-accent/30">
-      <td className="border-r border-b bg-muted/60 px-1 text-center text-[11px] text-muted-foreground">
-        {row._link ? (
-          <a href={row._link} target="_blank" rel="noopener noreferrer" title={`${source ?? ""} · open this row in Google Sheets`}
-            className="inline-flex items-center gap-0.5 hover:text-primary">
-            {n}<Link2 className="size-3 opacity-0 group-hover:opacity-100" />
-          </a>
-        ) : row._goto ? (
-          <button title={source} onClick={() => onGoto(row._goto!)} className="inline-flex items-center gap-0.5 hover:text-primary">
-            {n}<Link2 className="size-3 opacity-0 group-hover:opacity-100" />
-          </button>
-        ) : (
-          <span title={source}>{n}</span>
-        )}
-      </td>
-      {cols.map((c) => {
-        const v = row[c] as Cell
-        return (
-          <td key={c} title={c === cols[0] ? source : undefined}
-            className={cn("border-r border-b px-2 py-1.5 align-top", isNum(v) && c !== "Bed" && c !== "IP No." ? "text-right tabular-nums" : "",
-              ["Note", "What was said", "Notes", "Used for", "Other names", "Move"].includes(c) ? "min-w-48" : "whitespace-nowrap")}>
-            <CellView col={c} value={v} />
-          </td>
-        )
-      })}
-    </tr>
   )
 }
 

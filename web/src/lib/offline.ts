@@ -1,5 +1,5 @@
 // Working with no internet.
-// 1. Reading a note: the same rules the server uses (netlify/lib), run here on the phone.
+// 1. Reading a note: the same rules the server uses (server/lib), run here on the phone.
 // 2. Saving: an approved note goes into an outbox on this phone, and is sent once the network is back.
 import { extract, nowLocal, toRow } from "@shared/extract"
 import { patientToSheet, supplyToSheet } from "@shared/schema"

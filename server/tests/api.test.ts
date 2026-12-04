@@ -1,4 +1,4 @@
-// End-to-end test of the Netlify API against a fake Apps Script that behaves like apps_script/Code.gs.
+// End-to-end test of the API against a fake Apps Script that behaves like apps_script/Code.gs.
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { after, before, test } from "node:test"
@@ -81,7 +81,7 @@ before(async () => {
   process.env.HATUA_DEV_CODES = "1"
   process.env.ADVISOR_BASE_URL = `http://127.0.0.1:${port}/llm`
   process.env.GROQ_API_KEY = "test"
-  api = (await import("../functions/api.mts")).default as typeof api
+  api = (await import("../api.mts")).default as typeof api
 })
 after(() => server.close())
 

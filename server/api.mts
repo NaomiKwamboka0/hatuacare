@@ -1,20 +1,16 @@
-// HatuaCare API on Netlify. One function answers /api/*; the Google Sheet is the database.
-import type { Config, Context } from "@netlify/functions"
-
-import * as advisor from "../lib/advisor"
-import * as alerts from "../lib/alerts"
-import * as auth from "../lib/auth"
-import { extract, nowLocal, toRow } from "../lib/extract"
-import { handover } from "../lib/reports"
-import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "../lib/schema"
-import { runWs, type Ws } from "../lib/ctx"
-import { append, linked, readTab, sheetUrl, tabIds } from "../lib/sheet"
-import * as wsLib from "../lib/workspace"
-import * as talk from "../lib/talk"
-import { extractSupplies, loadCatalogue, type Item } from "../lib/supplies"
-import { ORDER, view } from "../lib/views"
-
-export const config: Config = { path: "/api/*" }
+// HatuaCare API. One function answers /api/*; the Google Sheet is the database.
+import * as advisor from "./lib/advisor"
+import * as alerts from "./lib/alerts"
+import * as auth from "./lib/auth"
+import { extract, nowLocal, toRow } from "./lib/extract"
+import { handover } from "./lib/reports"
+import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "./lib/schema"
+import { runWs, type Ws } from "./lib/ctx"
+import { append, linked, readTab, sheetUrl, tabIds } from "./lib/sheet"
+import * as wsLib from "./lib/workspace"
+import * as talk from "./lib/talk"
+import { extractSupplies, loadCatalogue, type Item } from "./lib/supplies"
+import { ORDER, view } from "./lib/views"
 
 type R = Record<string, unknown>
 const COOKIE = "hc_session"
@@ -41,7 +37,7 @@ async function load(parts: ("notes" | "ledger" | "items")[]) {
 // Every request runs inside its facility's workspace, so each facility sees only its own wards, rows and Google Sheet.
 // Sign-in (/auth/*) never runs in a facility: who may sign in, and where the code goes, must not depend on a sheet
 // that whoever is asking linked. The admin and HATUA_ALLOWED_EMAILS always use the site's own sheet.
-export default async (req: Request, _ctx: Context) => {
+export default async (req: Request) => {
   const path = new URL(req.url).pathname.replace(/^\/api/, "") || "/"
   const early = auth.readSession(cookie(req, COOKIE))
   const ws = early && !path.startsWith("/auth/") && !auth.isEnvUser(early.email) ? await wsLib.wsForEmail(early.email) : null

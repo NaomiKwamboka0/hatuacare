@@ -111,7 +111,7 @@ function setup() {
   sh.getRange('B:B').setNumberFormat('@');   // keep phone numbers as text (+2547…)
   Logger.log('Admin: ' + prop_('ADMIN_EMAIL'));
   Logger.log((made ? 'Made a new HATUA_SECRET. ' : 'HATUA_SECRET was already set. ') +
-    'Copy it from Project Settings → Script properties into Netlify as HATUA_SHEET_SECRET. Never paste it in a chat or a public file.');
+    'Copy it from Project Settings → Script properties into Vercel as HATUA_SHEET_SECRET. Never paste it in a chat or a public file.');
   Logger.log('Next: run selfTest(), then Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone).');
 }
 

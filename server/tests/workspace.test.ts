@@ -14,7 +14,7 @@ test("sign up, set up wards, test the sheet link, keep facilities apart", async 
     if (String(url).includes("secret=goodsecretgoodsecret")) return new Response(JSON.stringify({ ok: true, tabs: [{ name: "Patients" }, { name: "Supplies" }, { name: "Items" }] }))
     return new Response(JSON.stringify({ ok: false, error: "bad secret" }))
   }) as any
-  const api = (await import("../functions/api.mts")).default
+  const api = (await import("../api.mts")).default
   const call = async (path: string, body?: unknown, cookie = "") => {
     const r = await api(new Request(`https://x.test/api${path}`, { method: body ? "POST" : "GET", headers: { cookie, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }) as any, {} as any)
     return { r, j: (await r.json()) as any }

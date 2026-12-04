@@ -35,14 +35,14 @@ Only the latest code on `main` gets fixes. The live site runs from `main`.
 
 ## If you deploy your own copy
 
-Set these on Netlify or Vercel before you go live:
+Set these on Vercel before you go live:
 
 | Setting | Why |
 |---|---|
 | `HATUA_SESSION_KEY` | A long random text. Without it, sign-ins end every time the server restarts. |
 | `HATUA_ADMIN_EMAIL` | Who decides about people who typed three wrong codes. There is no default. |
 | `MAIL_FROM` | The sender address, if you use Brevo or Resend for codes. |
-| `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` | Recommended on Netlify as well as Vercel. Redis counts wrong codes in one step, so a burst of guesses sent at once can't get extra tries. |
+| `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` | Recommended. Redis counts wrong codes in one step, so a burst of guesses sent at once can't get extra tries. |
 
 **Never set `HATUA_DEV_CODES` on a live site.** It shows sign-in codes on screen and is only for local testing.
 
@@ -52,4 +52,4 @@ the script and the site agree on how blocking works.
 ## Security reviews
 
 A source review and local testing of the API was done in December 2026. The problems it confirmed are fixed, and
-`netlify/tests/security.test.ts` checks each one so they don't come back.
+`server/tests/security.test.ts` checks each one so they don't come back.
