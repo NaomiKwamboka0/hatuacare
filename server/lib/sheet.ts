@@ -2,6 +2,7 @@
 // so an edit made in Google Sheets shows in the app on the next refresh, and the other way round.
 // Until the sheet is linked, rows are kept in the server store so the app still works ("Saving on device").
 import { curWs } from "./ctx"
+import { examplePatients } from "./kardex"
 import { getJSON, setJSON } from "./store"
 
 type R = Record<string, unknown>
@@ -35,14 +36,21 @@ function exampleSupplies(): R[] {
   out.push(row(at(9, 8), "Female Medical", "saline_500", "Wasted", 2, "2 bags of saline broken"))
   return out.sort((a, b) => String(a.Time).localeCompare(String(b.Time)))
 }
+// Example rows for the demo ward and for a facility that asked for example data. Made-up patients only.
+const SEEDS: Record<string, () => R[]> = {
+  Supplies: exampleSupplies,
+  "Patient list": () => examplePatients(stamp(new Date())).patients,
+  "Shift notes": () => examplePatients(stamp(new Date())).notes,
+}
 // A facility that signed up keeps its own rows (ws:<id>:…). The shared demo keeps the old keys.
 const pre = () => { const w = curWs(); return w ? `ws:${w.id}:` : "" }
 async function localRows(tab: string): Promise<R[]> {
   const rows = await getJSON<R[]>(`${pre()}tab:${tab}`, [])
   const w = curWs()
-  if (tab === "Supplies" && (!w || w.sample) && !(await getJSON<boolean>(`${pre()}seeded:Supplies`, false))) {
-    const all = [...exampleSupplies(), ...rows]
-    await setJSON(`${pre()}tab:${tab}`, all); await setJSON(`${pre()}seeded:Supplies`, true)
+  const seed = SEEDS[tab]
+  if (seed && (!w || w.sample) && !(await getJSON<boolean>(`${pre()}seeded:${tab}`, false))) {
+    const all = [...seed(), ...rows]
+    await setJSON(`${pre()}tab:${tab}`, all); await setJSON(`${pre()}seeded:${tab}`, true)
     return all
   }
   return rows

@@ -14,11 +14,11 @@
  *    Google asks you to allow "send email as you" once. That's for the codes and alerts.
  * 4. Give the link and the secret to whoever runs HatuaCare (HATUA_SHEET_WEBHOOK, HATUA_SHEET_SECRET).
  *
- * HatuaCare adds rows to Patients, Supplies, Items and Alerts, reads Users, and asks this script to
+ * HatuaCare adds rows to Patients, Supplies, Items, Alerts and the Kardex tabs (Patient list, Shift notes), reads Users, and asks this script to
  * email sign-in codes and to ask the admin about blocked users. Columns are matched by name.
  */
-const WRITABLE = ['Patients', 'Supplies', 'Items', 'Alerts'];
-const READABLE = ['Patients', 'Supplies', 'Items', 'Users'];
+const WRITABLE = ['Patients', 'Supplies', 'Items', 'Alerts', 'Patient list', 'Shift notes'];
+const READABLE = ['Patients', 'Supplies', 'Items', 'Users', 'Patient list', 'Shift notes'];
 const DATE_COLS = { 'Time': 'yyyy-mm-dd hh:mm', 'Expiry date': 'yyyy-mm-dd' };
 const INK = '#3730A3';   // HatuaCare indigo
 
@@ -70,6 +70,8 @@ function doPost(e) {
     sh = ss.insertSheet(body.tab);
     sh.appendRow(body.columns);
     sh.setFrozenRows(1);
+    // A signed note is never changed: anyone editing a Shift notes cell is warned first. Corrections are new notes.
+    if (body.tab === 'Shift notes') sh.protect().setDescription('HatuaCare shift notes: add a correction instead of editing').setWarningOnly(true);
   }
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);

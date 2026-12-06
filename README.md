@@ -44,6 +44,7 @@ and the evidence is in [evidence/case_study.md](evidence/case_study.md).
 | Name and Patient ID | Each note carries the patient's full name and a unique Patient ID (see below). |
 | Early warning score | NEWS2 from the Royal College of Physicians chart, plus flags for severe BP, abnormal fetal heart, low SpO2 and numbers that look misheard. |
 | Supplies by voice | *"Tumetumia glavu 8, sindano 3"*, *"oxytocin 3 zimeexpire"*, *"received 100 paracetamol, expires March 2027"*. |
+| Kardex | One card per patient (name, Patient ID, diagnosis, allergies, safety flags, diet, activity) and a signed shift note under it: assessment, care given, response, next shift. Notes are never overwritten; a mistake gets a correction note. |
 | Shift handover | One SBAR card per patient, with name and Patient ID, patients who need attention first. |
 | Ward summary | Patients waiting to go home, items out of stock or to order, money on shelves, stock that expires first, waste and carbon. |
 | Advisor | Clinical questions answered from Ministry of Health guidance with the page. Stock and bed questions answered from the ward's own sheet. |
@@ -92,6 +93,22 @@ What these numbers don't show yet: how the real AI behaves (run `python experime
 with a `GROQ_API_KEY`), how it does with noisy ward audio, and whether a midwife agrees with each card. 33 questions
 is a start. The pilot midwives will add the questions they really ask. The design and its limits are written up in
 [`journal/01_grounded_advisor.md`](journal/01_grounded_advisor.md).
+
+## The Kardex
+
+In Kenyan wards the kardex is where nurses write what happened to each patient on their shift. Audits of
+county referral hospitals check every entry for the same things: patient details, an assessment, the care given,
+the patient's response, instructions for the next shift, and who wrote it. Few entries have all of them, and only
+about 1 in 10 is signed. HatuaCare's Kardex asks for those four parts every time and signs and times each note itself.
+
+- **Patient card:** full name, Patient ID, age, sex, ward, bed, IP number, diagnosis and allergies (never left empty:
+  "No known allergies" is one tap), plus safety flags, diet, activity, resuscitation status and next of kin.
+- **Shift note:** assessment, care given, patient's response and next-shift instructions are all required. Condition
+  and vitals are optional. Each box can be spoken with the phone's voice typing.
+- **Nothing is overwritten.** A changed card is a new row in *Patient list*. A wrong note stays, and a correction note
+  points to it. A note written for an earlier shift is marked *Late entry* with the real time it was written.
+
+The research behind the fields is in [docs/kardex_research.md](docs/kardex_research.md).
 
 ## Patient name and Patient ID
 
@@ -191,6 +208,8 @@ live and shows the tab and row it will land in.
 | Stock | works itself out | Ward, item, in stock, used per day, days left, what to do |
 | Patients | HatuaCare, after approval | Time, ward, bed, IP number, name, Patient ID, what happened, vitals, warning, medicine, note |
 | Supplies | HatuaCare, after approval | Time, ward, item, what happened, quantity, expiry date |
+| Patient list | HatuaCare (Kardex) | One row each time a patient is added or her card changes. The newest row per Patient ID is her card |
+| Shift notes | HatuaCare (Kardex) | One signed note per patient per shift. Time, nurse and late-entry flag are filled in by HatuaCare. Editing a cell gives a warning |
 | Items | ward in-charge, once | Price, days to deliver, weight, waste type, other names |
 | Sources | fixed | Every source behind a number, rule or answer, with a link |
 

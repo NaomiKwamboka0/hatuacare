@@ -225,3 +225,24 @@ export const talkApi = {
       body: JSON.stringify({ messages, ward, lang, state }),
     }).then((r) => json<TalkReply>(r)),
 }
+
+// ---------------------------------------------------------------- Kardex
+export type KRow = Record<string, string>
+export interface KardexData {
+  patients: KRow[]
+  notes: KRow[]
+  shift: { date: string; shift: string }
+  options: { sexes: string[]; statuses: string[]; shifts: string[]; conditions: string[]; flags: string[]; no_allergies: string }
+}
+async function kpost<T>(path: string, body: unknown): Promise<T> {
+  const r = await fetch(`/api/kardex/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  if (r.status === 401) { window.location.reload(); throw new Error("Please sign in") }
+  const d = await r.json()
+  if (!r.ok || d.ok === false) throw new Error(d.detail || "Couldn't save")
+  return d as T
+}
+export const kardexApi = {
+  load: () => fetch("/api/kardex").then((r) => json<KardexData>(r)),
+  savePatient: (b: Record<string, unknown>) => kpost<{ patient: KRow; saved_on_device: boolean }>("patient", b),
+  saveNote: (b: Record<string, unknown>) => kpost<{ note: KRow; saved_on_device: boolean }>("note", b),
+}

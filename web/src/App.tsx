@@ -1,7 +1,7 @@
 import { sendWaiting, waiting } from "@/lib/offline"
 import { useEffect, useState } from "react"
 import { Toaster } from "sonner"
-import { Bot, ClipboardList, LogOut, Mic, RefreshCw, Rocket, Sheet, Wifi, WifiOff } from "lucide-react"
+import { Bot, BookUser, ClipboardList, LogOut, Mic, RefreshCw, Rocket, Sheet, Wifi, WifiOff } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -10,6 +10,7 @@ import { alertsApi, api, type SheetTab, type Status } from "@/lib/api"
 import { NotificationBar, NotificationBell, NotificationPanel, useAlerts } from "@/components/notifications"
 import { RecordPanel } from "@/panels/record"
 import { HandoverPanel } from "@/panels/handover"
+import { KardexPanel } from "@/panels/kardex"
 import { SheetPanel } from "@/panels/sheet"
 import { SignIn } from "@/panels/sign-in"
 import { AdvisorPanel } from "@/panels/advisor"
@@ -160,7 +161,7 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
 
       <main className={`mx-auto px-4 py-6 ${tab === "sheet" ? "max-w-6xl" : "max-w-3xl"}`}>
         <Tabs value={tab} onValueChange={setTab} className="gap-6">
-          <TabsList className={`grid w-full ${setup.show ? "grid-cols-5" : "grid-cols-4"} h-auto rounded-2xl p-1`}>
+          <TabsList className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl p-1 [&>button]:min-w-fit [&>button]:flex-1 [&>button]:px-3">
             {setup.show && (
               <TabsTrigger value="setup">
                 <Rocket /> Setup{setup.done < setup.total && <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">{setup.done}/{setup.total}</span>}
@@ -168,6 +169,9 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
             )}
             <TabsTrigger value="record">
               <Mic /> Record
+            </TabsTrigger>
+            <TabsTrigger value="kardex">
+              <BookUser /> Kardex
             </TabsTrigger>
             <TabsTrigger value="handover">
               <ClipboardList /> Handover
@@ -184,6 +188,9 @@ function Workspace({ me, onSignOut }: { me: { name?: string; auth?: boolean }; o
           </TabsContent>
           <TabsContent value="record">
             <RecordPanel voiceReady={voiceReady} sheetUrl={status?.sheet_url} connected={!!status?.sheet_connected} wards={status?.wards?.map((w) => w.name)} />
+          </TabsContent>
+          <TabsContent value="kardex">
+            <KardexPanel key={syncKey} active={tab === "kardex"} wards={status?.wards?.map((w) => w.name)} />
           </TabsContent>
           <TabsContent value="handover">
             <HandoverPanel key={syncKey} active={tab === "handover"} />
