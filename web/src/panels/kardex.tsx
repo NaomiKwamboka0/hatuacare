@@ -45,7 +45,7 @@ function PatientList({ data, onOpen, onAdd, onRefresh }: { data: KardexData; onO
     <Card>
       <CardHeader>
         <CardTitle>Kardex</CardTitle>
-        <CardDescription>{data.shift.shift} shift, {data.shift.date}. Tap a patient to read their card and write the shift note.</CardDescription>
+        <CardDescription>{data.shift.shift} shift, {data.shift.date}. Tap a patient to read their card and write the shift note: three questions. <a className="underline" href="https://github.com/NaomiKwamboka0/kardex" target="_blank" rel="noreferrer">About KARDEX</a></CardDescription>
         <CardAction className="flex gap-2">
           <Button variant="outline" size="sm" onClick={onRefresh}><RefreshCw /> <span className="hidden sm:inline">Refresh</span></Button>
           <Button size="sm" onClick={onAdd}><Plus /> Add patient</Button>
@@ -242,7 +242,7 @@ function PatientCard({ data, patient: p, onBack, onEdit, onSaved }: { data: Kard
                 </div>
               </div>
               <dl className="grid grid-cols-[7.5rem_1fr] gap-x-2 gap-y-1">
-                {([["Assessment", n.Assessment], ["Care given", n["Care given"]], ["Response", n.Response], ["Next shift", n["Next shift"]], ["Vitals", n.Vitals]] as [string, string][])
+                {([["Found", n.Found], ["Did", n["Did and response"]], ["Next nurse", n["Next nurse"]], ["Vitals", n.Vitals]] as [string, string][])
                   .filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></div>)}
               </dl>
               <div className="mt-2 flex items-center justify-between gap-2">
@@ -258,15 +258,14 @@ function PatientCard({ data, patient: p, onBack, onEdit, onSaved }: { data: Kard
 }
 
 const PARTS: { k: string; label: string; hint: string }[] = [
-  { k: "assessment", label: "Assessment *", hint: "What you found: how she is, what she says, what you measured." },
-  { k: "care", label: "Care given *", hint: "What you did: drugs given as charted, dressings, who you called." },
-  { k: "response", label: "Patient's response *", hint: "How she responded to the care." },
-  { k: "next", label: "Next shift *", hint: "What the next nurse must do or watch for." },
+  { k: "found", label: "1. What did you find? *", hint: "How she is, what she says, what you measured." },
+  { k: "did", label: "2. What did you do, and how did she respond? *", hint: "Drugs given as charted, dressings, who you called, and how she was after." },
+  { k: "next", label: "3. What must the next nurse do? *", hint: "What to do or watch for, and when to call the doctor." },
 ]
 
 function NoteForm({ data, patient, correcting, onCancelCorrect, onSaved }: { data: KardexData; patient: KRow; correcting: KRow | null; onCancelCorrect: () => void; onSaved: () => Promise<void> }) {
   const [f, setF] = useState<Record<string, string>>((): Record<string, string> => correcting
-    ? { assessment: correcting.Assessment, care: correcting["Care given"], response: correcting.Response, next: correcting["Next shift"], vitals: correcting.Vitals, condition: correcting.Condition,
+    ? { found: correcting.Found, did: correcting["Did and response"], next: correcting["Next nurse"], vitals: correcting.Vitals, condition: correcting.Condition,
         shift_date: correcting["Shift date"], shift: correcting.Shift }
     : { shift_date: data.shift.date, shift: data.shift.shift, condition: "" })
   const [saving, setSaving] = useState(false)

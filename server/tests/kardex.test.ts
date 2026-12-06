@@ -6,7 +6,7 @@ import { getJSON } from "../lib/store"
 
 const me = { name: "Wanjiru", role: "Nurse" }
 const amina = { name: "Amina Test", age: "27", sex: "female", ward: "Maternity", bed: "4", diagnosis: "Pre-eclampsia", allergies: NO_ALLERGIES }
-const note = { assessment: "BP 158/104, headache", care: "Gave nifedipine, told the doctor", response: "BP 148/96", next: "BP 4-hourly" }
+const note = { found: "BP 158/104, headache", did: "Gave nifedipine, told the doctor. BP 148/96 after", next: "BP 4-hourly" }
 
 test("a new patient gets a Patient ID; missing details are named", () => {
   const p = patientRow(amina, "Wanjiru", "2026-12-06T09:00", [])
@@ -48,7 +48,7 @@ test("a shift note needs all four parts and is signed and timed by HatuaCare", (
   assert.equal(n["Written by"], "Wanjiru")
   assert.equal(n["Late entry"], "")
   assert.match(String(n["Note ID"]), /^N-2612061015-/)
-  assert.throws(() => noteRow({ patient_id: p["Patient ID"], assessment: "ok" }, me, "2026-12-06T10:15", [p], []), /care given, patient's response, next-shift instructions/)
+  assert.throws(() => noteRow({ patient_id: p["Patient ID"], found: "ok" }, me, "2026-12-06T10:15", [p], []), /what you did and how she responded, what the next nurse must do/)
   assert.throws(() => noteRow({ ...note, patient_id: "HC-NOPE00" }, me, "2026-12-06T10:15", [p], []), /Choose a patient/)
 })
 
@@ -72,7 +72,7 @@ test("example patients are made up and complete", () => {
   const { patients, notes } = examplePatients("2026-12-06 09:00")
   assert.equal(patients.length, 3)
   assert.ok(patients.every((p) => String(p["Patient name"]).startsWith("Example")))
-  assert.ok(notes.every((n) => n.Assessment && n["Care given"] && n.Response && n["Next shift"]))
+  assert.ok(notes.every((n) => n.Found && n["Did and response"] && n["Next nurse"]))
 })
 
 test("the API saves a patient and a note, and refuses an incomplete note", async () => {
@@ -89,7 +89,7 @@ test("the API saves a patient and a note, and refuses an incomplete note", async
   const p = await call("/kardex/patient", amina)
   assert.equal(p.data.ok, true)
   const id = (p.data.patient as Record<string, string>)["Patient ID"]
-  const bad = await call("/kardex/note", { patient_id: id, assessment: "ok" })
+  const bad = await call("/kardex/note", { patient_id: id, found: "ok" })
   assert.equal(bad.status, 400)
   const good = await call("/kardex/note", { ...note, patient_id: id })
   assert.equal(good.data.ok, true)

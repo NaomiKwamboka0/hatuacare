@@ -1,6 +1,6 @@
 // The Kardex: who each patient is (Patient list) and what each shift did for them (Shift notes).
-// Built from what Kenyan nursing audits check in every kardex entry: patient details, assessment,
-// care given, the patient's response, instructions for the next shift, and who wrote it.
+// Each shift note asks the three KARDEX questions (github.com/NaomiKwamboka0/kardex), which cover what Kenyan
+// kardex audits check: assessment, care given, the patient's response, next-shift instructions, and who wrote it.
 // Both tabs only ever get new rows. A changed patient detail is a new Patient list row (the newest
 // row for a Patient ID wins). A wrong note is never overwritten: a correction is a new note linked to it.
 import { newPatientId } from "./schema"
@@ -9,8 +9,8 @@ type R = Record<string, unknown>
 
 export const PATIENT_LIST_COLS = ["Updated", "Patient ID", "Patient name", "Age", "Sex", "Ward", "Bed", "IP No.", "Admitted",
   "Diagnosis", "Allergies", "Safety flags", "Diet", "Activity", "Resus status", "Next of kin phone", "Status", "Updated by"]
-export const NOTE_COLS = ["Note ID", "Time", "Shift date", "Shift", "Patient ID", "Patient name", "Ward", "Bed", "Assessment",
-  "Care given", "Response", "Next shift", "Vitals", "Condition", "Corrects note", "Late entry", "Written by", "Role"]
+export const NOTE_COLS = ["Note ID", "Time", "Shift date", "Shift", "Patient ID", "Patient name", "Ward", "Bed", "Found",
+  "Did and response", "Next nurse", "Vitals", "Condition", "Corrects note", "Late entry", "Written by", "Role"]
 
 export const SEXES = ["Female", "Male"]
 export const STATUSES = ["Admitted", "Discharged", "Transferred", "Died"]
@@ -111,10 +111,10 @@ export function noteRow(b: R, me: { name: string; role: string }, now: string, p
     "Patient name": p["Patient name"],
     Ward: p.Ward,
     Bed: p.Bed,
-    Assessment: txt(b.assessment, 1000),
-    "Care given": txt(b.care, 1000),
-    Response: txt(b.response, 1000),
-    "Next shift": txt(b.next, 1000),
+    // the three KARDEX questions: what did you find, what did you do and how did she respond, what must the next nurse do
+    Found: txt(b.found, 1000),
+    "Did and response": txt(b.did, 1000),
+    "Next nurse": txt(b.next, 1000),
     Vitals: txt(b.vitals, 200),
     Condition: pick(b.condition, CONDITIONS),
     "Corrects note": corrects,
@@ -123,8 +123,8 @@ export function noteRow(b: R, me: { name: string; role: string }, now: string, p
     "Written by": txt(me.name, 80) || "Nurse",
     Role: txt(me.role, 40),
   }
-  const missing = [["Assessment", "assessment"], ["Care given", "care given"], ["Response", "patient's response"],
-    ["Next shift", "next-shift instructions"]].filter(([c]) => !row[c]).map(([, l]) => l)
+  const missing = [["Found", "what you found"], ["Did and response", "what you did and how she responded"],
+    ["Next nurse", "what the next nurse must do"]].filter(([c]) => !row[c]).map(([, l]) => l)
   if (missing.length) throw new KardexError(`Please fill in: ${missing.join(", ")}.`)
   return row
 }
@@ -143,19 +143,19 @@ export function examplePatients(now: string): { patients: R[]; notes: R[] } {
     P("HC-EX7DMO", "Example Patient Two", "64", "Female", "Female Medical", "9", "EX-1002", "Type 2 diabetes, foot ulcer", "Penicillin (rash)", "Fall risk", "Diabetic diet", "Walks with help"),
     P("HC-EX9TST", "Example Patient Three", "41", "Female", "Female Medical", "12", "EX-1003", "Pneumonia", NO_ALLERGIES, "Oxygen", "Soft diet", "Up in chair"),
   ]
-  const N = (n: string, t: string, date: string, shift: string, p: R, a: string, c: string, r: string, next: string, vitals: string, cond: string) =>
+  const N = (n: string, t: string, date: string, shift: string, p: R, a: string, c: string, next: string, vitals: string, cond: string) =>
     ({ "Note ID": n, Time: t, "Shift date": date, Shift: shift, "Patient ID": p["Patient ID"], "Patient name": p["Patient name"], Ward: p.Ward, Bed: p.Bed,
-      Assessment: a, "Care given": c, Response: r, "Next shift": next, Vitals: vitals, Condition: cond, "Corrects note": "", "Late entry": "",
+      Found: a, "Did and response": c, "Next nurse": next, Vitals: vitals, Condition: cond, "Corrects note": "", "Late entry": "",
       "Written by": "Example nurse", Role: "Nurse" })
   const notes = [
     N("N-EX01", `${y} 13:20`, y, "Morning", patients[0], "Headache since morning, BP 158/104, no visual changes, fetal heart 140.",
-      "Gave nifedipine as prescribed, informed the doctor, started 4-hourly BP checks.", "Headache eased by 13:00, BP 148/96.",
+      "Gave nifedipine as prescribed, informed the doctor, started 4-hourly BP checks. Headache eased by 13:00, BP 148/96.",
       "BP 4-hourly. Call the doctor if BP is 160/110 or more, or if she has a fit, visual changes or pain under the ribs.", "BP 148/96, pulse 88", "Watch closely"),
     N("N-EX02", `${y} 20:40`, y, "Afternoon", patients[1], "Foot ulcer dressing wet, random blood sugar 14.2 mmol/L before supper.",
-      "Changed dressing with normal saline, gave insulin as charted.", "Sugar 9.8 at 20:00, dressing dry and intact.",
+      "Changed dressing with normal saline, gave insulin as charted. Sugar 9.8 at 20:00, dressing dry and intact.",
       "Check sugar before breakfast. She needs help to the toilet: fall risk.", "RBS 9.8", "Stable"),
     N("N-EX03", `${day} 06:30`, y, "Night", patients[2], "Slept well, SpO2 93% on 2 litres of oxygen, coughing less.",
-      "Kept oxygen at 2 litres, gave IV antibiotics at 06:00.", "Comfortable, no breathing difficulty.",
+      "Kept oxygen at 2 litres, gave IV antibiotics at 06:00. Comfortable, no breathing difficulty.",
       "Try her off oxygen after the ward round if SpO2 stays above 94%.", "SpO2 93% on 2 L, RR 20", "Stable"),
   ]
   return { patients, notes }
