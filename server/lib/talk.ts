@@ -5,7 +5,7 @@
 // dropped. The warning score and danger flags come from the same fixed rules as the normal note (extract.ts).
 // With no model key, or if the model fails, HatuaCare asks fixed questions instead.
 import { config } from "./advisor"
-import { extract, rescore, toRow, type Entry } from "./extract"
+import { extract, rescore, toRow, withoutName, type Entry } from "./extract"
 import { wordsToDigits } from "./numwords"
 
 export type Msg = { role: "user" | "assistant"; content: string }
@@ -41,8 +41,8 @@ const NUMBER_KEYS = ["bp_systolic", "bp_diastolic", "pulse_bpm", "temp_c", "resp
   "blood_sugar_mmol", "urine_ml", "fetal_heart_bpm", "cervix_cm", "contractions_per_10min"] as const
 
 const GREETING: Record<Lang, string> = {
-  en: "Hi! I'm listening. Which bed is this, and the IP number? Never the patient's name.",
-  sw: "Habari! Nakusikiliza. Ni kitanda gani, na namba ya IP? Usiseme jina la mgonjwa.",
+  en: "Hi! I'm listening. Which bed is this, and the IP number? Type her name on the check screen.",
+  sw: "Habari! Nakusikiliza. Ni kitanda gani, na namba ya IP? Andika jina lake kwenye ukurasa wa kukagua.",
 }
 const SAYS_SKIP = /\b(skip|don'?t have|not taken|no idea|none|nothing|sina|sijui|hakuna|haijapimwa|ruka)\b/i
 const SAYS_DONE = /\b(that'?s all|that is all|done|finish(ed)?|save it|basi|imetosha|maliza|nimemaliza)\b/i
@@ -166,13 +166,13 @@ done: true when the missing list is empty, or she says that's all, basi or imeto
 
 Rules:
 - Reply in the language she uses: English, Kiswahili or a mix.
-- Never ask for or repeat a patient's name. If she says one, don't repeat it; remind her to use the bed and IP number.
+- Never ask for or repeat a patient's name. The nurse types the name on the check screen, and it is hidden from you as [name]. If you see [name], leave it out of fields.
 - Don't give a diagnosis or a drug dose. HatuaCare shows the warnings itself.`
 
 async function askModel(messages: Msg[], ward: string, have: Entry, still: string[]): Promise<(R & { model: string }) | null> {
   const c = config()
   if (!c.key) return null
-  const filled = Object.entries(toRow(have)).filter(([k, x]) => has(x) && !["transcript", "recorded_at", "flags", "news_score", "notes"].includes(k))
+  const filled = Object.entries(toRow(have)).filter(([k, x]) => has(x) && !["transcript", "recorded_at", "flags", "news_score", "notes", "patient_name"].includes(k))
     .map(([k, x]) => `${k}=${x}`).join(", ")
   try {
     const r = await fetch(`${c.url}/chat/completions`, {
@@ -182,7 +182,8 @@ async function askModel(messages: Msg[], ward: string, have: Entry, still: strin
         model: c.model, temperature: 0.2, response_format: { type: "json_object" },
         messages: [
           { role: "system", content: SYSTEM },
-          ...messages,
+          // the patient's name never goes to the AI service
+          ...messages.map((m) => ({ ...m, content: withoutName(m.content) })),
           { role: "system", content: `Ward: ${ward || "not said"}. Filled so far: ${filled || "nothing"}. Still missing, in order: ${still.map((k) => QUESTIONS[k].label).join(", ") || "nothing"}. Keys for the missing list: ${still.join(", ") || "none"}.` },
         ],
       }),

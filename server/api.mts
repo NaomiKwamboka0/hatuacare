@@ -4,7 +4,7 @@ import * as alerts from "./lib/alerts"
 import * as auth from "./lib/auth"
 import { extract, nowLocal, toRow } from "./lib/extract"
 import { handover } from "./lib/reports"
-import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "./lib/schema"
+import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, assignPatientId, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "./lib/schema"
 import { runWs, type Ws } from "./lib/ctx"
 import { append, linked, readTab, sheetUrl, tabIds } from "./lib/sheet"
 import * as wsLib from "./lib/workspace"
@@ -156,6 +156,9 @@ async function handle(req: Request, ws: Ws | null) {
       const out: R = { saved_on_device: !linked(), sent: 0, queued: 0, rows: {} }
       if (isNote) {
         row.approved_by_role = who
+        let earlier: R[] = []
+        if (!row.patient_id && row.patient_ref) { try { earlier = (await load(["notes"])).notes } catch { /* a new ID is fine */ } }
+        Object.assign(row, assignPatientId(row, earlier))
         const r = await append("Patients", PATIENT_COLS, [patientToSheet(row)])
         out.sent = Number(out.sent) + 1; (out.rows as R).Patients = r.first
       }
@@ -165,6 +168,7 @@ async function handle(req: Request, ws: Ws | null) {
         out.sent = Number(out.sent) + supplies.length; (out.rows as R).Supplies = r.first
       }
       out.stock_rows = supplies.length
+      if (isNote) out.patient_id = row.patient_id || ""
       if (ws && !ws.steps.note) { ws.steps.note = true; await wsLib.saveWs(ws) }
       return json(out)
     }

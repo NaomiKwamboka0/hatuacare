@@ -6,6 +6,8 @@ export interface Entry {
   ward: string
   bed: string
   patient_ref: string
+  patient_name: string
+  patient_id: string
   event: string
   temp_c: number | null
   bp_systolic: number | null
@@ -100,10 +102,30 @@ function flags(e: Entry): string[] {
   return out
 }
 
+const NAME = /(?:\bpatient'?s?\s+name|\bname|\bjina(?:\s+lake|\s+la\s+mgonjwa)?)\s*(?:is\s+|ni\s+|:\s*)?([A-Za-z][A-Za-z'-]+(?:\s+[A-Za-z][A-Za-z'-]+){0,3})/i
+const NAME_STOP = new Set("bed kitanda ip in-patient inpatient hospital file op age umri bp presha pulse temp joto na and ward wodi id patient admitted amelazwa".split(" "))
+const PID = /(?:patient\s*id|sha\s*(?:number|no\.?)|cr\s*(?:number|no\.?)|client\s*registry(?:\s*(?:number|no\.?))?)\s*(?:is\s+|ni\s+|:\s*)?([a-z0-9][a-z0-9-]{3,})/i
+
+/** The name said after "name is" / "jina lake ni", up to the next word that starts another field. */
+export function spokenName(text: string): string {
+  const m = text.match(NAME)
+  if (!m) return ""
+  const words: string[] = []
+  for (const w of m[1].split(/\s+/)) { if (NAME_STOP.has(w.toLowerCase())) break; words.push(w) }
+  return words.map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(" ")
+}
+
+/** The same text with any spoken name replaced, so it can go to an AI service. */
+export function withoutName(text: string): string {
+  const n = spokenName(text)
+  if (!n) return text
+  return text.replace(new RegExp(n.split(" ").map((w) => w.replace(/[-']/g, "\\$&")).join("\\s+"), "i"), "[name]")
+}
+
 export function extract(transcript: string, ward = "", now = nowLocal()): Entry {
   const text = transcript.split(/\s+/).filter(Boolean).join(" ")
   const e: Entry = {
-    transcript: text, recorded_at: now, ward, bed: "", patient_ref: "", event: "observation",
+    transcript: text, recorded_at: now, ward, bed: "", patient_ref: "", patient_name: "", patient_id: "", event: "observation",
     temp_c: null, bp_systolic: null, bp_diastolic: null, pulse_bpm: null, resp_rate: null, spo2_pct: null,
     pain_score: null, blood_sugar_mmol: null, weight_kg: null, urine_ml: null, fetal_heart_bpm: null,
     cervix_cm: null, contractions_per_10min: null, medications: [], alert: null, news_score: null, flags: [], notes: "",
@@ -118,6 +140,8 @@ export function extract(transcript: string, ward = "", now = nowLocal()): Entry 
   const bed = text.match(BED); if (bed) e.bed = bed[1].toUpperCase()
   if (!e.ward) { const w = text.match(WARD); if (w) e.ward = w[1].replace(/\b\w/g, (c) => c.toUpperCase()) }
   const ref = text.match(REF); if (ref) e.patient_ref = ref[1].toUpperCase()
+  e.patient_name = spokenName(text)
+  const pid = text.match(PID); if (pid) e.patient_id = pid[1].toUpperCase()
   for (const [ev, re] of EVENTS) if (re.test(text)) { e.event = ev; break }
   if (CONFUSED.test(text)) e.alert = false
   else if (ALERT.test(text)) e.alert = true

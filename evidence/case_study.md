@@ -1,6 +1,6 @@
 # Why HatuaCare: from the Health Track case study to the ward
 
-10Alytics Global Hackathon 2026, Track 1 (Health): *Healthcare Capacity, Supplies and Waste.*
+The Health Track case study: *Healthcare Capacity, Supplies and Waste.*
 The scenario data is synthetic, covers 32 countries from 2018 to 2024, and must not be cited as real-world evidence.
 Every figure in Part A comes from that synthetic dataset. Part B comes from our own field survey of Kenyan nurses.
 

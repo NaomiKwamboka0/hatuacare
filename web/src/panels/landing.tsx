@@ -99,7 +99,7 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
 
       <section className="border-y bg-card">
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-center sm:grid-cols-3">
-          {[["1.3", "nurses for every 1,000 people in Kenya", "10Alytics challenge data"], ["3 taps", "from a spoken note to a saved record", "speak · check · approve"], ["KSh", "stock value, waste and carbon shown for every ward", "no guessing"]].map(([a, b, c]) => (
+          {[["4 of 7", "nurses we asked spend 2+ hours a day on paperwork", "our survey, Machakos 2026"], ["3 taps", "from a spoken note to a saved record", "speak · check · approve"], ["KSh", "stock value, waste and carbon shown for every ward", "no guessing"]].map(([a, b, c]) => (
             <div key={a}><div className="text-3xl font-extrabold text-primary">{a}</div><div className="mt-1 text-sm font-medium">{b}</div><div className="text-xs text-muted-foreground">{c}</div></div>
           ))}
         </div>
@@ -151,7 +151,7 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
         </div>
         <div className="mt-10 flex flex-wrap items-center gap-4 rounded-3xl border bg-secondary p-6">
           <Boxes className="size-8 text-primary" />
-          <p className="min-w-60 flex-1 text-sm text-secondary-foreground">Every facility has its own workspace and its own Google Sheet. Patient names are never needed: nurses say the bed and the IP number.</p>
+          <p className="min-w-60 flex-1 text-sm text-secondary-foreground">Every facility has its own workspace and its own Google Sheet. Each patient gets a name and a unique Patient ID on her notes. Names stay in the facility's own sheet and are never sent to an AI service.</p>
           <Button onClick={onStart} className="rounded-full">Create account</Button>
         </div>
       </section>
@@ -160,7 +160,7 @@ export function Landing({ onSignIn, onStart }: { onSignIn: () => void; onStart: 
         <div className="shuka h-1.5 w-full" aria-hidden />
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-muted-foreground">
           <Logo />
-          <p>Built by Naomi Kwamboka in Nairobi · 10Alytics Global Hackathon 2026, Health track</p>
+          <p>Built by Naomi Kwamboka in Nairobi · Open source (Apache-2.0)</p>
         </div>
       </footer>
     </div>

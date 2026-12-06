@@ -74,7 +74,13 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    let head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    // New columns (like Patient name and Patient ID) are added at the end of an older sheet, never dropped.
+    const missing = body.columns.filter(c => head.indexOf(c) < 0);
+    if (missing.length) {
+      sh.getRange(1, head.length + 1, 1, missing.length).setValues([missing]);
+      head = head.concat(missing);
+    }
     const out = body.rows.map(r => head.map(h => {
       const i = body.columns.indexOf(h);
       const val = i < 0 ? '' : r[i];

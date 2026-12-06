@@ -20,7 +20,11 @@ import { cn } from "@/lib/utils"
 import { TalkCard } from "./talk"
 
 const GROUPS: { title: string; fields: [string, string][] }[] = [
-  { title: "Patient", fields: [["bed", "Bed / Kitanda"], ["patient_ref", "IP / hospital no."], ["event", "Event"]] },
+  {
+    title: "Patient",
+    fields: [["patient_name", "Full name / Jina"], ["patient_id", "Patient ID (SHA, CR or facility no.)"], ["bed", "Bed / Kitanda"],
+      ["patient_ref", "IP / hospital no."], ["event", "Event"]],
+  },
   {
     title: "Vitals",
     fields: [
@@ -194,8 +198,8 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
           <CardTitle>Speak the note</CardTitle>
           <CardDescription>
             {mode === "talk"
-              ? "HatuaCare asks for each column and fills the row as you answer. Use the IP number, never a name."
-              : <>Say the bed and vitals, or the supplies: "tumetumia glavu 8, oxytocin 2 zimeexpire". Use the IP number, never a name.</>}
+              ? "HatuaCare asks for each column and fills the row as you answer. Type the patient's name on the check screen: it is never sent to the AI."
+              : <>Say the bed and vitals, or the supplies: "tumetumia glavu 8, oxytocin 2 zimeexpire". Say "name is ..." or type it below. The name stays in your ward's sheet and is never sent to an AI service.</>}
           </CardDescription>
           <div className="mt-2 inline-flex w-fit rounded-lg border bg-muted p-0.5 text-sm" role="group" aria-label="How to record">
             {([["talk", "Talk it through", MessagesSquare], ["once", "Say it all at once", Mic]] as const).map(([m, label, Icon]) => (
@@ -287,6 +291,11 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
               </Alert>
             ))}
 
+            {isNote && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Check the name and Patient ID against the file. In the shared demo, use made-up names only.
+              </p>
+            )}
             {isNote && GROUPS.map((g) => (
               <div key={g.title} className="space-y-3">
                 <h3 className="text-sm font-medium text-muted-foreground">{g.title}</h3>
@@ -299,7 +308,7 @@ export function RecordPanel({ voiceReady, sheetUrl, connected = true, wards }: {
                       <Input
                         id={`f_${k}`}
                         value={row[k] === null || row[k] === undefined ? "" : String(row[k])}
-                        placeholder="not heard"
+                        placeholder={k === "patient_id" ? "made for you if empty" : "not heard"}
                         onChange={(e) => set(k, e.target.value)}
                       />
                     </div>

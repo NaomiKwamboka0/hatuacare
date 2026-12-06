@@ -1,0 +1,180 @@
+{
+  "about": "Approved sources the HatuaCare Advisor may answer clinical questions from. Each card is a short summary in our own words of one part of an official Kenyan document, with the page it came from. The Advisor must cite a card for every clinical fact. If no card fits, it says it can't find it and sends the nurse to the protocol or the doctor. Cards need sign-off by a Kenyan midwife or obstetrician before use with real patients: see reviewed_by.",
+  "version": "2026-12-06",
+  "reviewed_by": "",
+  "sources": {
+    "bop2026": {
+      "title": "Basic Obstetric Protocols, 1st edition",
+      "issuer": "Ministry of Health, Kenya (Division of Reproductive, Maternal, Newborn, Child and Adolescent Health)",
+      "year": 2026,
+      "url": "https://www.health.go.ke/sites/default/files/2026-02/Basic%20Obstetric%20Protocols%202026_shareable_DO%20NOT%20USE%20FOR%20PRINT.pdf",
+      "terms": "The Ministry allows quoting and reproduction if the source is acknowledged, and not for sale, commercial use or profit."
+    },
+    "dha_act": {
+      "title": "Digital Health Act, No. 15 of 2023",
+      "issuer": "Republic of Kenya (Kenya Law)",
+      "year": 2023,
+      "url": "https://new.kenyalaw.org/akn/ke/act/2023/15/eng@2023-11-24",
+      "terms": "Public law."
+    },
+    "dha_regs": {
+      "title": "Digital Health (Health Information Management Procedures) Regulations, 2025 (Legal Notice 76)",
+      "issuer": "Ministry of Health and the Digital Health Agency",
+      "year": 2025,
+      "url": "https://libraryir.parliament.go.ke/bitstreams/6aa4f05c-662b-4ea2-96fc-a8d2ae40f4df/download",
+      "terms": "Public law."
+    },
+    "dha": {
+      "title": "Digital Health Agency (DHA): standards, certification and resources",
+      "issuer": "Digital Health Agency, Kenya",
+      "year": 2026,
+      "url": "https://dha.go.ke/resource",
+      "terms": "Public website."
+    },
+    "dpa2019": {
+      "title": "Data Protection Act, 2019 (Cap. 411C)",
+      "issuer": "Republic of Kenya (Kenya Law)",
+      "year": 2019,
+      "url": "https://new.kenyalaw.org/akn/ke/act/2019/24",
+      "terms": "Public law."
+    }
+  },
+  "policy": ["dha_act", "dha_regs", "dha", "dpa2019"],
+  "cards": [
+    {
+      "id": "bop-htn-define",
+      "source": "bop2026",
+      "page": "17",
+      "topic": "Hypertension in pregnancy: pre-eclampsia and the severe range",
+      "text": "Pre-eclampsia is a blood pressure of 140/90 or more that starts after 20 weeks of pregnancy in a woman whose pressure was normal before. A systolic of 160 or more, or a diastolic of 110 or more, is in the severe range.",
+      "keywords": ["bp", "blood pressure", "hypertension", "pre-eclampsia", "preeclampsia", "severe", "160", "110", "140", "90", "pregnancy", "pregnant", "20 weeks"]
+    },
+    {
+      "id": "bop-htn-symptoms",
+      "source": "bop2026",
+      "page": "18",
+      "topic": "Pre-eclampsia: warning symptoms",
+      "text": "Symptoms that point to pre-eclampsia getting worse include headache, problems with vision, pain in the upper abdomen (epigastric pain), chest pain, confusion or agitation, and the baby moving less.",
+      "keywords": ["headache", "vision", "blurred", "epigastric", "chest pain", "confusion", "agitation", "fetal movement", "baby moving less", "pre-eclampsia", "symptoms", "danger signs"]
+    },
+    {
+      "id": "bop-htn-severe",
+      "source": "bop2026",
+      "page": "14, 20-21",
+      "topic": "Pre-eclampsia with severe features: what the protocol asks for",
+      "text": "Admit her, bring the blood pressure down, give magnesium sulphate to prevent fits, and check for damage to organs. Watch the baby (CTG). Steroids are given if she is under 34 weeks. Birth is planned from 37 weeks, earlier if she or the baby gets worse. The acute blood pressure drugs and doses are on page 21 and the prescriber decides. A lower-level facility refers her to a level 4 hospital or higher (page 14).",
+      "keywords": ["severe", "pre-eclampsia", "admit", "magnesium", "mgso4", "refer", "referral", "level 4", "labetalol", "hydralazine", "dexamethasone", "steroids", "34 weeks", "37 weeks", "bp", "blood pressure", "160", "110"]
+    },
+    {
+      "id": "bop-mgso4-watch",
+      "source": "bop2026",
+      "page": "21, 23-24",
+      "topic": "Magnesium sulphate: how long, what to watch, the antidote",
+      "text": "Magnesium sulphate continues for 24 hours after the birth or after the last fit, whichever is later. While it runs, check that breathing is 16 a minute or more, the knee reflex is there, and urine is at least 30 ml an hour. Losing the knee reflex is the first sign of too much magnesium. The antidote is calcium gluconate 1 g (10 ml of 10%) into a vein, slowly over 3 minutes. The protocol gives the loading time differently on pages 23 and 26, so follow your facility's chart and the prescriber.",
+      "keywords": ["magnesium", "mgso4", "magnesium sulphate", "toxicity", "reflex", "patellar", "knee reflex", "urine", "respiratory rate", "breathing", "calcium gluconate", "antidote", "24 hours"]
+    },
+    {
+      "id": "bop-eclampsia",
+      "source": "bop2026",
+      "page": "22, 27",
+      "topic": "Eclampsia (fits in pregnancy): first actions",
+      "text": "Shout for help, then airway, breathing and circulation, a drip line and bloods. Give magnesium sulphate as on the eclampsia chart. Plan to deliver the baby within 8 to 12 hours after the fits started.",
+      "keywords": ["eclampsia", "fits", "fit", "convulsion", "convulsions", "seizure", "seizures", "shout for help", "abc", "deliver", "8 to 12 hours", "magnesium"]
+    },
+    {
+      "id": "bop-pph-define",
+      "source": "bop2026",
+      "page": "31",
+      "topic": "Postpartum haemorrhage (PPH): how much bleeding counts",
+      "text": "After a vaginal birth, PPH is a blood loss of 500 ml or more, or 300 ml or more with abnormal signs. After a caesarean it is 1000 ml or more.",
+      "keywords": ["pph", "postpartum", "haemorrhage", "hemorrhage", "bleeding", "blood loss", "500", "1000", "caesarean", "cesarean", "after birth", "after delivery"]
+    },
+    {
+      "id": "bop-pph-first",
+      "source": "bop2026",
+      "page": "35-36",
+      "topic": "Postpartum haemorrhage: first steps",
+      "text": "Shout for help and alert the midwives, the obstetrician, the anaesthetist and the blood bank. Put in two large drip lines and send blood for grouping and cross-match. Start IV fluids (normal saline or Ringer's lactate), put in a urinary catheter, rub the top of the womb (fundal massage) until it is firm, and give oxygen. Think about transfer to a higher level of care.",
+      "keywords": ["pph", "bleeding", "haemorrhage", "hemorrhage", "shout for help", "cannula", "drip", "cross-match", "fluids", "catheter", "fundal massage", "uterine massage", "massage", "oxygen", "transfer", "first steps"]
+    },
+    {
+      "id": "bop-pph-drugs",
+      "source": "bop2026",
+      "page": "35",
+      "topic": "Postpartum haemorrhage: drugs named in the protocol",
+      "text": "The preferred first drug is oxytocin 10 IU into a muscle or a vein. Ergometrine is second line and must not be used if she has high blood pressure. Tranexamic acid 1 g into a vein is given as early as possible and within 3 hours of birth, with a second 1 g if bleeding continues after 30 minutes. The prescriber decides.",
+      "keywords": ["oxytocin", "ergometrine", "tranexamic", "txa", "misoprostol", "uterotonic", "pph", "bleeding", "3 hours", "hypertension", "drug", "drugs", "dose"]
+    },
+    {
+      "id": "bop-fhr",
+      "source": "bop2026",
+      "page": "27",
+      "topic": "Fetal heart rate",
+      "text": "A normal fetal heart rate is 110 to 160 beats a minute and regular. Outside that range, tell the midwife in charge or the doctor.",
+      "keywords": ["fetal heart", "fhr", "fetal heart rate", "baby heart", "heartbeat", "110", "160", "pinard", "doppler", "ctg"]
+    },
+    {
+      "id": "bop-sepsis-signs",
+      "source": "bop2026",
+      "page": "45",
+      "topic": "Maternal sepsis: signs",
+      "text": "Maternal sepsis is a life-threatening infection in pregnancy, birth, after an abortion or up to 42 days after birth. Signs the protocol lists: temperature above 38 or below 36, pulse above 110, breathing above 24, systolic below 90, oxygen below 90%, and a fetal heart above 160. Fever, chills, a bad-smelling discharge and belly pain are warning signs.",
+      "keywords": ["sepsis", "infection", "fever", "temperature", "chills", "discharge", "smell", "foul", "pulse", "tachycardia", "42 days", "postpartum", "spo2", "oxygen"]
+    },
+    {
+      "id": "bop-sepsis-hour",
+      "source": "bop2026",
+      "page": "47",
+      "topic": "Maternal sepsis: the first hour and who to tell",
+      "text": "Start antibiotics within the first hour. If her MEOWS score is 4 or more, the consultant obstetrician, the anaesthetist and the intensive care team should be told. The antibiotic choices are on pages 48 to 49 and the prescriber decides.",
+      "keywords": ["sepsis", "antibiotics", "first hour", "golden hour", "meows", "score", "consultant", "icu", "intensive care", "escalate", "who to call"]
+    },
+    {
+      "id": "dpa-health-data",
+      "source": "dpa2019",
+      "page": "Sections 2 and 46",
+      "topic": "Patient data is sensitive personal data",
+      "text": "Kenyan law treats a person's health status as sensitive personal data, which has stricter rules for collecting, using and sharing it. HatuaCare asks for the bed and the IP number only, never a patient's name.",
+      "keywords": ["privacy", "data", "personal data", "sensitive", "patient names", "names", "share", "sharing", "whatsapp", "photo", "confidential", "confidentiality", "consent", "data protection"]
+    },
+    {
+      "id": "dha-certification",
+      "source": "dha_regs",
+      "page": "Regulations 36-44",
+      "topic": "Digital health tools must be certified by the Digital Health Agency",
+      "text": "Under the Digital Health Act 2023 and the 2025 regulations, the Digital Health Agency certifies digital health solutions before they connect to the national health information system. A tool used with real patient records needs that certification.",
+      "keywords": ["dha", "digital health agency", "digital health act", "certification", "certified", "certify", "app", "system", "hmis", "emr", "approved", "allowed", "legal", "law"]
+    }
+  ],
+  "synonyms": {
+    "presha": ["bp", "blood", "pressure"],
+    "pressure": ["bp"],
+    "damu": ["bleeding", "blood"],
+    "kuvuja": ["bleeding"],
+    "kutokwa": ["bleeding"],
+    "kifafa": ["fits", "convulsion", "eclampsia"],
+    "degedege": ["fits", "convulsion"],
+    "fit": ["fits", "convulsion"],
+    "fitting": ["fits", "convulsion"],
+    "seizure": ["convulsion", "fits"],
+    "homa": ["fever", "temperature"],
+    "joto": ["temperature", "fever"],
+    "mimba": ["pregnancy", "pregnant"],
+    "mjamzito": ["pregnant", "pregnancy"],
+    "kujifungua": ["birth", "delivery"],
+    "uchungu": ["labour"],
+    "kichwa": ["headache"],
+    "mtoto": ["baby"],
+    "moyo": ["heart"],
+    "dawa": ["drug", "dose"],
+    "bleed": ["bleeding"],
+    "bleeds": ["bleeding"],
+    "hemorrhage": ["haemorrhage"],
+    "mgso4": ["magnesium"],
+    "txa": ["tranexamic"],
+    "delivered": ["birth", "delivery"],
+    "c-section": ["caesarean"],
+    "cs": ["caesarean"]
+  },
+  "clinical_words": ["bp", "pressure", "hypertension", "pre-eclampsia", "preeclampsia", "eclampsia", "fits", "convulsion", "bleeding", "haemorrhage", "pph", "fever", "temperature", "sepsis", "infection", "magnesium", "oxytocin", "ergometrine", "tranexamic", "misoprostol", "antibiotic", "antibiotics", "dose", "drug", "drugs", "mg", "labour", "pregnant", "pregnancy", "baby", "fetal", "heart", "newborn", "headache", "vision", "pulse", "spo2", "oxygen", "breathing", "unconscious", "treat", "treatment", "manage", "management", "diagnosis", "malaria", "hiv", "diabetes", "asthma", "pneumonia", "diarrhoea", "insulin", "paracetamol", "amoxicillin", "resuscitation", "cpr", "meows", "reflex", "caesarean", "symptoms", "pain"]
+}

@@ -1,4 +1,4 @@
-# The challenge question, answered from the ward
+# The question HatuaCare answers, from the ward
 
 > *How can healthcare providers increase patient capacity and improve the availability of essential medical
 > supplies while reducing resource wastage, unnecessary procurement, and the environmental impact of healthcare

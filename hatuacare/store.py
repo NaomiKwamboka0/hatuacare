@@ -26,7 +26,7 @@ from .sheet_schema import COLS, TAB, from_sheet, to_sheet
 DATA_DIR = Path(os.environ.get("HATUA_DATA_DIR", Path.home() / ".hatuacare"))
 
 NOTE_COLUMNS = [
-    "recorded_at", "approved_by_role", "facility", "ward", "bed", "patient_ref", "event",
+    "recorded_at", "approved_by_role", "facility", "ward", "bed", "patient_ref", "patient_name", "patient_id", "event",
     "temp_c", "bp_systolic", "bp_diastolic", "pulse_bpm", "resp_rate", "spo2_pct",
     "pain_score", "blood_sugar_mmol", "weight_kg", "urine_ml", "fetal_heart_bpm",
     "cervix_cm", "contractions_per_10min", "alert", "news_score", "flags",
