@@ -27,7 +27,9 @@ class NursingEntry:
     recorded_at: str = ""
     ward: str = ""
     bed: str = ""
-    patient_ref: str = ""  # hospital / IP number only, never a name
+    patient_ref: str = ""  # hospital / IP number
+    patient_name: str = ""  # saved only in the facility's own sheet, never sent to an AI service
+    patient_id: str = ""  # SHA / Client Registry or facility number, else a HatuaCare ID made at save time
     event: str = "observation"  # admission, ready_for_discharge, discharge, transfer, death, observation
     temp_c: Optional[float] = None
     bp_systolic: Optional[int] = None
@@ -81,6 +83,32 @@ BP = re.compile(
 BED = re.compile(r"(?:bed|kitanda)\s*(?:number|no\.?|namba)?\s*([a-z]?\d{1,3}[a-z]?)", re.I)
 WARD = re.compile(r"(?:ward|wodi)\s+([a-z0-9]+(?: ward)?)", re.I)
 REF = re.compile(r"(?:ip|in-?patient|hospital|file|op)\s*(?:number|no\.?|namba)?\s*([a-z]{0,3}\d{3,})", re.I)
+NAME = re.compile(r"(?:\bpatient'?s?\s+name|\bname|\bjina(?:\s+lake|\s+la\s+mgonjwa)?)\s*(?:is\s+|ni\s+|:\s*)?"
+                  r"([A-Za-z][A-Za-z'-]+(?:\s+[A-Za-z][A-Za-z'-]+){0,3})", re.I)
+NAME_STOP = set("bed kitanda ip in-patient inpatient hospital file op age umri bp presha pulse temp joto na and ward wodi id "
+                "patient admitted amelazwa".split())
+PID = re.compile(r"(?:patient\s*id|sha\s*(?:number|no\.?)|cr\s*(?:number|no\.?)|client\s*registry(?:\s*(?:number|no\.?))?)"
+                 r"\s*(?:is\s+|ni\s+|:\s*)?([a-z0-9][a-z0-9-]{3,})", re.I)
+
+
+def spoken_name(text: str) -> str:
+    """The name said after "name is" / "jina lake ni", up to the next word that starts another field."""
+    m = NAME.search(text)
+    if not m:
+        return ""
+    words = []
+    for w in m.group(1).split():
+        if w.lower() in NAME_STOP:
+            break
+        words.append(w)
+    return " ".join(w[0].upper() + w[1:].lower() for w in words)
+
+
+def without_name(text: str) -> str:
+    """The same text with any spoken name replaced, so it can go to an AI service."""
+    n = spoken_name(text)
+    return re.sub(r"\s+".join(re.escape(w) for w in n.split()), "[name]", text, count=1, flags=re.I) if n else text
+
 
 EVENTS = {
     "ready_for_discharge": r"\b(?:ready for discharge|fit for discharge|cleared for discharge|awaiting (?:the )?bill|"
@@ -174,6 +202,9 @@ def extract(transcript: str, *, ward: str = "", now: Optional[datetime] = None) 
         e.ward = m.group(1).title()
     if (m := REF.search(text)):
         e.patient_ref = m.group(1).upper()
+    e.patient_name = spoken_name(text)
+    if (m := PID.search(text)):
+        e.patient_id = m.group(1).upper()
 
     for ev, pat in EVENTS.items():
         if re.search(pat, text, re.I):

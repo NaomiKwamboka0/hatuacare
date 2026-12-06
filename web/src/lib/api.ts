@@ -21,6 +21,9 @@ export interface SbarCard {
   assessment: string
   recommendation: string
   last_check: string
+  name?: string
+  patient_id?: string
+  ip?: string
 }
 
 export interface WardReturn {
@@ -194,7 +197,9 @@ export interface AdvisorQuestions { type: "questions"; intro?: string; questions
 export interface AdvisorAnswer {
   type: "answer"; steps: string[]; answer: string; do_now?: string; check?: string
   confidence?: "high" | "medium" | "low"; used?: string[]; model?: string
+  cites?: string[]; sources?: SourceLink[]; policy?: SourceLink[]; grounded?: boolean
 }
+export type SourceLink = { title: string; issuer: string; page: string; url: string; card?: string }
 export type AdvisorReply = AdvisorQuestions | AdvisorAnswer
 export type ChatMsg = { role: "user" | "assistant"; content: string }
 

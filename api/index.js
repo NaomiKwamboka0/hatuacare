@@ -12,92 +12,282 @@ How you work:
 Rules:
 - Plain English, short sentences. If the nurse writes in Kiswahili or Sheng, reply in the same language.
 - Never ask for or repeat patient names. Use bed and IP number only.
-- Clinical questions: support the nurse's judgement, follow Kenyan Ministry of Health guidelines and the facility's own protocol, and say clearly when the doctor or clinical officer must be called now. Do not give a diagnosis. Do not give drug doses as your own instruction: say what the usual guideline is, if you know it, and that the prescriber and the protocol decide.
+- Clinical questions: answer ONLY from the APPROVED SOURCES message (official Kenyan Ministry of Health guidance, each card has an id like [bop-pph-first]). Every clinical fact you state must come from a card, and you must list the ids of the cards you used in "cites". If the cards don't answer the question, say so plainly and send the nurse to the facility protocol and the doctor or clinical officer; do not fill the gap from memory. Support the nurse's judgement and say clearly when the doctor or clinical officer must be called now. Do not give a diagnosis. Do not give drug doses as your own instruction: say what the usual guideline is, if you know it, and that the prescriber and the protocol decide.
 - Danger signs (NEWS 7 or more, severe hypertension in pregnancy, fetal heart outside 110-160, SpO2 below 92%, heavy bleeding, fits, unconscious): start the answer with what to do right now and who to call.
 - Ward running questions (stock, orders, beds, discharges, waste): use the ward data given to you and quote the numbers you used. If the data doesn't say, say so.
-- Never invent numbers, guidelines or sources.
+- Never invent numbers, guidelines, page numbers or sources. Patient data is sensitive under Kenya's Data Protection Act 2019 and the Digital Health Act 2023: never ask for names, and never suggest sharing patient details on WhatsApp, SMS or social media.
 
 Reply ONLY with JSON, one of these two shapes:
 {"type":"questions","intro":"one short line","questions":[{"q":"question","options":["option","option"]}]}
-{"type":"answer","steps":["step 1","step 2"],"answer":"the answer, a few short sentences or a short list","do_now":"only if urgent, else empty","check":"what the nurse should double-check, or who to confirm with","confidence":"high | medium | low","used":["which ward numbers or guidelines you relied on"]}`,
+{"type":"answer","steps":["step 1","step 2"],"answer":"the answer, a few short sentences or a short list","do_now":"only if urgent, else empty","check":"what the nurse should double-check, or who to confirm with","confidence":"high | medium | low","used":["which ward numbers you relied on"],"cites":["ids of the approved source cards you used, empty if none"]}`,
   ask_mode: 'This is a new question. Reply with type "questions". Do not answer yet.',
   answer_mode: 'The nurse has answered your questions (or asked you to answer straight away). Reply with type "answer".'
 };
 
-// server/lib/advisor.ts
-function config() {
-  return {
-    url: (process.env.ADVISOR_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
-    key: process.env.ADVISOR_API_KEY || process.env.GROQ_API_KEY || "",
-    model: process.env.ADVISOR_MODEL || "openai/gpt-oss-120b"
-  };
-}
-function mode(messages, answerNow) {
-  if (answerNow) return "answer";
-  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
-  if (!lastAssistant) return "ask";
-  try {
-    return JSON.parse(lastAssistant.content).type === "questions" ? "answer" : "ask";
-  } catch {
-    return "ask";
-  }
-}
-function parse(text) {
-  const s = text.indexOf("{"), e = text.lastIndexOf("}");
-  try {
-    return JSON.parse(text.slice(s, e + 1));
-  } catch {
-    return { type: "answer", steps: [], answer: text.trim(), check: "", confidence: "low", used: [] };
-  }
-}
-async function ask(messages, answerNow, wardContext2) {
-  const c = config();
-  if (!c.key) throw new Error("The Advisor isn't switched on yet: add GROQ_API_KEY in Vercel.");
-  const m = mode(messages, answerNow);
-  const body = {
-    model: c.model,
-    temperature: 0.2,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: advisor_default.system },
-      { role: "system", content: `Ward data right now (from the HatuaCare Google Sheet):
-${wardContext2 || "Not available."}` },
-      ...messages.slice(-12),
-      { role: "system", content: m === "ask" ? advisor_default.ask_mode : advisor_default.answer_mode }
-    ]
-  };
-  const r = await fetch(`${c.url}/chat/completions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${c.key}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
-  if (r.status === 429) throw new Error("The free Advisor is busy (rate limit). Try again in a minute.");
-  if (!r.ok) throw new Error(`The Advisor couldn't answer (${r.status}).`);
-  const d = await r.json();
-  const out = parse(d.choices?.[0]?.message?.content || "");
-  if (m === "ask" && out.type !== "questions") {
-    out.type = "questions";
-    out.questions = out.questions || [{ q: "Can you tell me a bit more: which ward, and what have you seen so far?", options: [] }];
-  }
-  if (m === "answer" && out.type !== "answer") return { type: "answer", steps: [], answer: String(out.intro || ""), check: "", confidence: "low", used: [], model: c.model };
-  return { ...out, model: c.model };
-}
-function wardContext(cards, alerts, stock) {
-  const lines = [];
-  for (const c of cards) lines.push(`- ${c.label}: ${c.value}`);
-  if (alerts.length) {
-    lines.push("Alerts:");
-    for (const a of alerts.slice(0, 8)) lines.push(`- [${a.level}] ${a.title}`);
-  }
-  if (stock.length) {
-    lines.push("Stock (ward, item, in stock, used per day, days left, what to do):");
-    for (const s of stock.slice(0, 30)) lines.push(`- ${s.Ward}, ${s.Item}, ${s["In stock"]}, ${s["Used per day"]}, ${s["Days left"]}, ${s["What to do"]}`);
-  }
-  return lines.join("\n");
-}
+// hatuacare/data/guidelines.json
+var guidelines_default = {
+  about: "Approved sources the HatuaCare Advisor may answer clinical questions from. Each card is a short summary in our own words of one part of an official Kenyan document, with the page it came from. The Advisor must cite a card for every clinical fact. If no card fits, it says it can't find it and sends the nurse to the protocol or the doctor. Cards need sign-off by a Kenyan midwife or obstetrician before use with real patients: see reviewed_by.",
+  version: "2026-12-06",
+  reviewed_by: "",
+  sources: {
+    bop2026: {
+      title: "Basic Obstetric Protocols, 1st edition",
+      issuer: "Ministry of Health, Kenya (Division of Reproductive, Maternal, Newborn, Child and Adolescent Health)",
+      year: 2026,
+      url: "https://www.health.go.ke/sites/default/files/2026-02/Basic%20Obstetric%20Protocols%202026_shareable_DO%20NOT%20USE%20FOR%20PRINT.pdf",
+      terms: "The Ministry allows quoting and reproduction if the source is acknowledged, and not for sale, commercial use or profit."
+    },
+    dha_act: {
+      title: "Digital Health Act, No. 15 of 2023",
+      issuer: "Republic of Kenya (Kenya Law)",
+      year: 2023,
+      url: "https://new.kenyalaw.org/akn/ke/act/2023/15/eng@2023-11-24",
+      terms: "Public law."
+    },
+    dha_regs: {
+      title: "Digital Health (Health Information Management Procedures) Regulations, 2025 (Legal Notice 76)",
+      issuer: "Ministry of Health and the Digital Health Agency",
+      year: 2025,
+      url: "https://libraryir.parliament.go.ke/bitstreams/6aa4f05c-662b-4ea2-96fc-a8d2ae40f4df/download",
+      terms: "Public law."
+    },
+    dha: {
+      title: "Digital Health Agency (DHA): standards, certification and resources",
+      issuer: "Digital Health Agency, Kenya",
+      year: 2026,
+      url: "https://dha.go.ke/resource",
+      terms: "Public website."
+    },
+    dpa2019: {
+      title: "Data Protection Act, 2019 (Cap. 411C)",
+      issuer: "Republic of Kenya (Kenya Law)",
+      year: 2019,
+      url: "https://new.kenyalaw.org/akn/ke/act/2019/24",
+      terms: "Public law."
+    }
+  },
+  policy: ["dha_act", "dha_regs", "dha", "dpa2019"],
+  cards: [
+    {
+      id: "bop-htn-define",
+      source: "bop2026",
+      page: "17",
+      topic: "Hypertension in pregnancy: pre-eclampsia and the severe range",
+      text: "Pre-eclampsia is a blood pressure of 140/90 or more that starts after 20 weeks of pregnancy in a woman whose pressure was normal before. A systolic of 160 or more, or a diastolic of 110 or more, is in the severe range.",
+      keywords: ["bp", "blood pressure", "hypertension", "pre-eclampsia", "preeclampsia", "severe", "160", "110", "140", "90", "pregnancy", "pregnant", "20 weeks"]
+    },
+    {
+      id: "bop-htn-symptoms",
+      source: "bop2026",
+      page: "18",
+      topic: "Pre-eclampsia: warning symptoms",
+      text: "Symptoms that point to pre-eclampsia getting worse include headache, problems with vision, pain in the upper abdomen (epigastric pain), chest pain, confusion or agitation, and the baby moving less.",
+      keywords: ["headache", "vision", "blurred", "epigastric", "chest pain", "confusion", "agitation", "fetal movement", "baby moving less", "pre-eclampsia", "symptoms", "danger signs"]
+    },
+    {
+      id: "bop-htn-severe",
+      source: "bop2026",
+      page: "14, 20-21",
+      topic: "Pre-eclampsia with severe features: what the protocol asks for",
+      text: "Admit her, bring the blood pressure down, give magnesium sulphate to prevent fits, and check for damage to organs. Watch the baby (CTG). Steroids are given if she is under 34 weeks. Birth is planned from 37 weeks, earlier if she or the baby gets worse. The acute blood pressure drugs and doses are on page 21 and the prescriber decides. A lower-level facility refers her to a level 4 hospital or higher (page 14).",
+      keywords: ["severe", "pre-eclampsia", "admit", "magnesium", "mgso4", "refer", "referral", "level 4", "labetalol", "hydralazine", "dexamethasone", "steroids", "34 weeks", "37 weeks", "bp", "blood pressure", "160", "110"]
+    },
+    {
+      id: "bop-mgso4-watch",
+      source: "bop2026",
+      page: "21, 23-24",
+      topic: "Magnesium sulphate: how long, what to watch, the antidote",
+      text: "Magnesium sulphate continues for 24 hours after the birth or after the last fit, whichever is later. While it runs, check that breathing is 16 a minute or more, the knee reflex is there, and urine is at least 30 ml an hour. Losing the knee reflex is the first sign of too much magnesium. The antidote is calcium gluconate 1 g (10 ml of 10%) into a vein, slowly over 3 minutes. The protocol gives the loading time differently on pages 23 and 26, so follow your facility's chart and the prescriber.",
+      keywords: ["magnesium", "mgso4", "magnesium sulphate", "toxicity", "reflex", "patellar", "knee reflex", "urine", "respiratory rate", "breathing", "calcium gluconate", "antidote", "24 hours"]
+    },
+    {
+      id: "bop-eclampsia",
+      source: "bop2026",
+      page: "22, 27",
+      topic: "Eclampsia (fits in pregnancy): first actions",
+      text: "Shout for help, then airway, breathing and circulation, a drip line and bloods. Give magnesium sulphate as on the eclampsia chart. Plan to deliver the baby within 8 to 12 hours after the fits started.",
+      keywords: ["eclampsia", "fits", "fit", "convulsion", "convulsions", "seizure", "seizures", "shout for help", "abc", "deliver", "8 to 12 hours", "magnesium"]
+    },
+    {
+      id: "bop-pph-define",
+      source: "bop2026",
+      page: "31",
+      topic: "Postpartum haemorrhage (PPH): how much bleeding counts",
+      text: "After a vaginal birth, PPH is a blood loss of 500 ml or more, or 300 ml or more with abnormal signs. After a caesarean it is 1000 ml or more.",
+      keywords: ["pph", "postpartum", "haemorrhage", "hemorrhage", "bleeding", "blood loss", "500", "1000", "caesarean", "cesarean", "after birth", "after delivery"]
+    },
+    {
+      id: "bop-pph-first",
+      source: "bop2026",
+      page: "35-36",
+      topic: "Postpartum haemorrhage: first steps",
+      text: "Shout for help and alert the midwives, the obstetrician, the anaesthetist and the blood bank. Put in two large drip lines and send blood for grouping and cross-match. Start IV fluids (normal saline or Ringer's lactate), put in a urinary catheter, rub the top of the womb (fundal massage) until it is firm, and give oxygen. Think about transfer to a higher level of care.",
+      keywords: ["pph", "bleeding", "haemorrhage", "hemorrhage", "shout for help", "cannula", "drip", "cross-match", "fluids", "catheter", "fundal massage", "uterine massage", "massage", "oxygen", "transfer", "first steps"]
+    },
+    {
+      id: "bop-pph-drugs",
+      source: "bop2026",
+      page: "35",
+      topic: "Postpartum haemorrhage: drugs named in the protocol",
+      text: "The preferred first drug is oxytocin 10 IU into a muscle or a vein. Ergometrine is second line and must not be used if she has high blood pressure. Tranexamic acid 1 g into a vein is given as early as possible and within 3 hours of birth, with a second 1 g if bleeding continues after 30 minutes. The prescriber decides.",
+      keywords: ["oxytocin", "ergometrine", "tranexamic", "txa", "misoprostol", "uterotonic", "pph", "bleeding", "3 hours", "hypertension", "drug", "drugs", "dose"]
+    },
+    {
+      id: "bop-fhr",
+      source: "bop2026",
+      page: "27",
+      topic: "Fetal heart rate",
+      text: "A normal fetal heart rate is 110 to 160 beats a minute and regular. Outside that range, tell the midwife in charge or the doctor.",
+      keywords: ["fetal heart", "fhr", "fetal heart rate", "baby heart", "heartbeat", "110", "160", "pinard", "doppler", "ctg"]
+    },
+    {
+      id: "bop-sepsis-signs",
+      source: "bop2026",
+      page: "45",
+      topic: "Maternal sepsis: signs",
+      text: "Maternal sepsis is a life-threatening infection in pregnancy, birth, after an abortion or up to 42 days after birth. Signs the protocol lists: temperature above 38 or below 36, pulse above 110, breathing above 24, systolic below 90, oxygen below 90%, and a fetal heart above 160. Fever, chills, a bad-smelling discharge and belly pain are warning signs.",
+      keywords: ["sepsis", "infection", "fever", "temperature", "chills", "discharge", "smell", "foul", "pulse", "tachycardia", "42 days", "postpartum", "spo2", "oxygen"]
+    },
+    {
+      id: "bop-sepsis-hour",
+      source: "bop2026",
+      page: "47",
+      topic: "Maternal sepsis: the first hour and who to tell",
+      text: "Start antibiotics within the first hour. If her MEOWS score is 4 or more, the consultant obstetrician, the anaesthetist and the intensive care team should be told. The antibiotic choices are on pages 48 to 49 and the prescriber decides.",
+      keywords: ["sepsis", "antibiotics", "first hour", "golden hour", "meows", "score", "consultant", "icu", "intensive care", "escalate", "who to call"]
+    },
+    {
+      id: "dpa-health-data",
+      source: "dpa2019",
+      page: "Sections 2 and 46",
+      topic: "Patient data is sensitive personal data",
+      text: "Kenyan law treats a person's health status as sensitive personal data, which has stricter rules for collecting, using and sharing it. HatuaCare asks for the bed and the IP number only, never a patient's name.",
+      keywords: ["privacy", "data", "personal data", "sensitive", "patient names", "names", "share", "sharing", "whatsapp", "photo", "confidential", "confidentiality", "consent", "data protection"]
+    },
+    {
+      id: "dha-certification",
+      source: "dha_regs",
+      page: "Regulations 36-44",
+      topic: "Digital health tools must be certified by the Digital Health Agency",
+      text: "Under the Digital Health Act 2023 and the 2025 regulations, the Digital Health Agency certifies digital health solutions before they connect to the national health information system. A tool used with real patient records needs that certification.",
+      keywords: ["dha", "digital health agency", "digital health act", "certification", "certified", "certify", "app", "system", "hmis", "emr", "approved", "allowed", "legal", "law"]
+    }
+  ],
+  synonyms: {
+    presha: ["bp", "blood", "pressure"],
+    pressure: ["bp"],
+    damu: ["bleeding", "blood"],
+    kuvuja: ["bleeding"],
+    kutokwa: ["bleeding"],
+    kifafa: ["fits", "convulsion", "eclampsia"],
+    degedege: ["fits", "convulsion"],
+    fit: ["fits", "convulsion"],
+    fitting: ["fits", "convulsion"],
+    seizure: ["convulsion", "fits"],
+    homa: ["fever", "temperature"],
+    joto: ["temperature", "fever"],
+    mimba: ["pregnancy", "pregnant"],
+    mjamzito: ["pregnant", "pregnancy"],
+    kujifungua: ["birth", "delivery"],
+    uchungu: ["labour"],
+    kichwa: ["headache"],
+    mtoto: ["baby"],
+    moyo: ["heart"],
+    dawa: ["drug", "dose"],
+    bleed: ["bleeding"],
+    bleeds: ["bleeding"],
+    hemorrhage: ["haemorrhage"],
+    mgso4: ["magnesium"],
+    txa: ["tranexamic"],
+    delivered: ["birth", "delivery"],
+    "c-section": ["caesarean"],
+    cs: ["caesarean"]
+  },
+  clinical_words: ["bp", "pressure", "hypertension", "pre-eclampsia", "preeclampsia", "eclampsia", "fits", "convulsion", "bleeding", "haemorrhage", "pph", "fever", "temperature", "sepsis", "infection", "magnesium", "oxytocin", "ergometrine", "tranexamic", "misoprostol", "antibiotic", "antibiotics", "dose", "drug", "drugs", "mg", "labour", "pregnant", "pregnancy", "baby", "fetal", "heart", "newborn", "headache", "vision", "pulse", "spo2", "oxygen", "breathing", "unconscious", "treat", "treatment", "manage", "management", "diagnosis", "malaria", "hiv", "diabetes", "asthma", "pneumonia", "diarrhoea", "insulin", "paracetamol", "amoxicillin", "resuscitation", "cpr", "meows", "reflex", "caesarean", "symptoms", "pain"]
+};
 
-// server/lib/alerts.ts
-import { createHash } from "node:crypto";
+// server/lib/guidelines.ts
+var CARDS = guidelines_default.cards;
+var SOURCES = guidelines_default.sources;
+var SYN = guidelines_default.synonyms;
+var STOP = new Set("a an and are as at be by can do does for from has have he her his how i if in is it its me my of on or our she should so that the their them then there they this to was we what when where which who why will with you your".split(" "));
+var K = 4;
+var MIN_SCORE = 4;
+var stem = (t) => t.length > 3 && t.endsWith("s") && !t.endsWith("ss") && !t.endsWith("sis") ? t.slice(0, -1) : t;
+var CLINICAL = new Set(guidelines_default.clinical_words.map(stem));
+function tokens(text) {
+  const out = [];
+  for (const raw of text.toLowerCase().replace(/[^a-z0-9\-/]+/g, " ").split(/\s+/)) {
+    for (const part of raw.split("/")) {
+      const w = part.replace(/^-+|-+$/g, "");
+      if (!w || STOP.has(w)) continue;
+      for (const t of [w, ...SYN[w] || []]) out.push(stem(t));
+    }
+  }
+  return out;
+}
+var DOCS = CARDS.map((c) => tokens(`${c.topic} ${c.text} ${c.keywords.join(" ")}`));
+var AVG = DOCS.reduce((s, d) => s + d.length, 0) / DOCS.length;
+var DF = /* @__PURE__ */ new Map();
+for (const d of DOCS) for (const t of new Set(d)) DF.set(t, (DF.get(t) || 0) + 1);
+function bm25(q, i) {
+  const d = DOCS[i], n = CARDS.length;
+  let s = 0;
+  for (const t of new Set(q)) {
+    const f2 = d.filter((x) => x === t).length;
+    if (!f2) continue;
+    const idf = Math.log(1 + (n - DF.get(t) + 0.5) / (DF.get(t) + 0.5));
+    s += idf * (f2 * 2.2) / (f2 + 1.2 * (0.25 + 0.75 * d.length / AVG));
+  }
+  return s;
+}
+function retrieve(question2, k = K) {
+  const q = tokens(question2);
+  return CARDS.map((c, i) => ({ ...c, score: Math.round(bm25(q, i) * 1e3) / 1e3 })).filter((c) => c.score >= MIN_SCORE).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, k);
+}
+function isClinical(question2) {
+  if (/\b\d{2,3}\s*\/\s*\d{2,3}\b/.test(question2)) return true;
+  return tokens(question2).some((t) => CLINICAL.has(t));
+}
+function link(c) {
+  const s = SOURCES[c.source];
+  return { title: s.title, issuer: s.issuer, page: c.page, url: s.url, card: c.id };
+}
+function policyLinks() {
+  return guidelines_default.policy.map((id2) => ({ title: SOURCES[id2].title, issuer: SOURCES[id2].issuer, page: "", url: SOURCES[id2].url }));
+}
+function forPrompt(cards) {
+  if (!cards.length) return "No approved source matched this question.";
+  return cards.map((c) => `[${c.id}] ${SOURCES[c.source].title}, page ${c.page}. ${c.topic}: ${c.text}`).join("\n");
+}
+var NOT_FOUND = "I can't find this in the approved guidelines HatuaCare carries, so I won't guess. Check your hospital's protocol or the Ministry of Health guideline, and ask the doctor or clinical officer. If she has danger signs (fits, heavy bleeding, BP 160/110 or more, unconscious, hard breathing), call for help now.";
+function notFound(model) {
+  return {
+    type: "answer",
+    steps: [],
+    answer: NOT_FOUND,
+    do_now: "",
+    check: "Your facility protocol and the clinician on duty.",
+    confidence: "low",
+    used: [],
+    cites: [],
+    sources: [],
+    policy: policyLinks(),
+    grounded: false,
+    model
+  };
+}
+function guard(out, given, clinical, model) {
+  const ids = new Set(given.map((c) => c.id));
+  const cites = [...new Set((out.cites || []).map(String))].filter((id2) => ids.has(id2));
+  if (clinical && !cites.length) return notFound(model);
+  const seen = /* @__PURE__ */ new Set();
+  const sources = cites.map((id2) => link(given.find((c) => c.id === id2))).filter((l) => {
+    const key2 = `${l.url}#${l.page}`;
+    return seen.has(key2) ? false : (seen.add(key2), true);
+  });
+  return { ...out, cites, sources, policy: policyLinks(), grounded: cites.length > 0, model };
+}
 
 // server/lib/extract.ts
 var NUM = String.raw`(\d{1,3}(?:[.,]\d{1,2})?)`;
@@ -178,6 +368,24 @@ function flags(e) {
   if (e.spo2_pct != null && e.spo2_pct > 100) out.push(`Check SpO2 ${e.spo2_pct} (misheard?)`);
   return out;
 }
+var NAME = /(?:\bpatient'?s?\s+name|\bname|\bjina(?:\s+lake|\s+la\s+mgonjwa)?)\s*(?:is\s+|ni\s+|:\s*)?([A-Za-z][A-Za-z'-]+(?:\s+[A-Za-z][A-Za-z'-]+){0,3})/i;
+var NAME_STOP = new Set("bed kitanda ip in-patient inpatient hospital file op age umri bp presha pulse temp joto na and ward wodi id patient admitted amelazwa".split(" "));
+var PID = /(?:patient\s*id|sha\s*(?:number|no\.?)|cr\s*(?:number|no\.?)|client\s*registry(?:\s*(?:number|no\.?))?)\s*(?:is\s+|ni\s+|:\s*)?([a-z0-9][a-z0-9-]{3,})/i;
+function spokenName(text) {
+  const m = text.match(NAME);
+  if (!m) return "";
+  const words = [];
+  for (const w of m[1].split(/\s+/)) {
+    if (NAME_STOP.has(w.toLowerCase())) break;
+    words.push(w);
+  }
+  return words.map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(" ");
+}
+function withoutName(text) {
+  const n = spokenName(text);
+  if (!n) return text;
+  return text.replace(new RegExp(n.split(" ").map((w) => w.replace(/[-']/g, "\\$&")).join("\\s+"), "i"), "[name]");
+}
 function extract(transcript, ward = "", now2 = nowLocal()) {
   const text = transcript.split(/\s+/).filter(Boolean).join(" ");
   const e = {
@@ -186,6 +394,8 @@ function extract(transcript, ward = "", now2 = nowLocal()) {
     ward,
     bed: "",
     patient_ref: "",
+    patient_name: "",
+    patient_id: "",
     event: "observation",
     temp_c: null,
     bp_systolic: null,
@@ -224,6 +434,9 @@ function extract(transcript, ward = "", now2 = nowLocal()) {
   }
   const ref = text.match(REF);
   if (ref) e.patient_ref = ref[1].toUpperCase();
+  e.patient_name = spokenName(text);
+  const pid = text.match(PID);
+  if (pid) e.patient_id = pid[1].toUpperCase();
   for (const [ev, re] of EVENTS) if (re.test(text)) {
     e.event = ev;
     break;
@@ -243,6 +456,95 @@ function rescore(e) {
 function toRow(e) {
   return { ...e, medications: e.medications.join("; "), flags: e.flags.join("; ") };
 }
+
+// server/lib/advisor.ts
+function config() {
+  return {
+    url: (process.env.ADVISOR_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
+    key: process.env.ADVISOR_API_KEY || process.env.GROQ_API_KEY || "",
+    model: process.env.ADVISOR_MODEL || "openai/gpt-oss-120b"
+  };
+}
+function mode(messages, answerNow) {
+  if (answerNow) return "answer";
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  if (!lastAssistant) return "ask";
+  try {
+    return JSON.parse(lastAssistant.content).type === "questions" ? "answer" : "ask";
+  } catch {
+    return "ask";
+  }
+}
+function parse(text) {
+  const s = text.indexOf("{"), e = text.lastIndexOf("}");
+  try {
+    return JSON.parse(text.slice(s, e + 1));
+  } catch {
+    return { type: "answer", steps: [], answer: text.trim(), check: "", confidence: "low", used: [], cites: [] };
+  }
+}
+function question(messages) {
+  return messages.filter((x) => x.role === "user").slice(-4).map((x) => x.content).join("\n");
+}
+async function ask(messages, answerNow, wardContext2, call = callModel) {
+  const c = config();
+  if (!c.key && call === callModel) throw new Error("The Advisor isn't switched on yet: add GROQ_API_KEY in Vercel.");
+  const m = mode(messages, answerNow);
+  const q = question(messages);
+  const cards = retrieve(q);
+  const clinical = isClinical(q);
+  if (m === "answer" && clinical && !cards.length) return notFound(c.model);
+  const body = {
+    model: c.model,
+    temperature: 0.2,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: advisor_default.system },
+      { role: "system", content: `Ward data right now (from the HatuaCare Google Sheet):
+${wardContext2 || "Not available."}` },
+      { role: "system", content: `APPROVED SOURCES (Kenyan Ministry of Health guidance and Kenyan law; cite by id):
+${forPrompt(cards)}` },
+      ...messages.slice(-12).map((m2) => m2.role === "user" ? { ...m2, content: withoutName(m2.content) } : m2),
+      { role: "system", content: m === "ask" ? advisor_default.ask_mode : advisor_default.answer_mode }
+    ]
+  };
+  const out = parse(await call(body));
+  if (m === "ask" && out.type !== "questions") {
+    out.type = "questions";
+    out.questions = out.questions || [{ q: "Can you tell me a bit more: which ward, and what have you seen so far?", options: [] }];
+  }
+  if (m === "ask") return { ...out, model: c.model };
+  const ans = out.type === "answer" ? out : { type: "answer", steps: [], answer: String(out.intro || ""), check: "", confidence: "low", used: [], cites: [] };
+  return guard(ans, cards, clinical, c.model);
+}
+async function callModel(body) {
+  const c = config();
+  const r = await fetch(`${c.url}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${c.key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (r.status === 429) throw new Error("The free Advisor is busy (rate limit). Try again in a minute.");
+  if (!r.ok) throw new Error(`The Advisor couldn't answer (${r.status}).`);
+  const d = await r.json();
+  return d.choices?.[0]?.message?.content || "";
+}
+function wardContext(cards, alerts, stock) {
+  const lines = [];
+  for (const c of cards) lines.push(`- ${c.label}: ${c.value}`);
+  if (alerts.length) {
+    lines.push("Alerts:");
+    for (const a of alerts.slice(0, 8)) lines.push(`- [${a.level}] ${a.title}`);
+  }
+  if (stock.length) {
+    lines.push("Stock (ward, item, in stock, used per day, days left, what to do):");
+    for (const s of stock.slice(0, 30)) lines.push(`- ${s.Ward}, ${s.Item}, ${s["In stock"]}, ${s["Used per day"]}, ${s["Days left"]}, ${s["What to do"]}`);
+  }
+  return lines.join("\n");
+}
+
+// server/lib/alerts.ts
+import { createHash } from "node:crypto";
 
 // server/lib/reports.ts
 function capacity(rows, now2) {
@@ -307,6 +609,9 @@ function handover(rows) {
     cards.push({
       bed: String(r.bed || r.patient_ref || "?"),
       ward: String(r.ward || ""),
+      name: String(r.patient_name || ""),
+      patient_id: String(r.patient_id || ""),
+      ip: String(r.patient_ref || ""),
       situation: String(r.flags || "") || "Stable on last check",
       background: String(r.notes || "") || String(r.transcript || "").slice(0, 160),
       assessment: vitals(r) + (r.news_score !== null && r.news_score !== void 0 && r.news_score !== "" ? `; NEWS ${r.news_score}` : ""),
@@ -378,7 +683,7 @@ async function incr(key2, ttlSeconds) {
 
 // server/lib/sheet.ts
 var KEEP = 3e3;
-var NAME = {
+var NAME2 = {
   gloves: "Examination gloves",
   syringe_5ml: "Syringe 5 ml",
   giving_set: "Giving set",
@@ -401,10 +706,10 @@ function exampleSupplies() {
   const day0 = new Date(Date.now() - 14 * 864e5);
   day0.setUTCHours(4, 30, 0, 0);
   const at = (d, h = 0, m = 0) => new Date(day0.getTime() + d * 864e5 + h * 36e5 + m * 6e4);
-  const row = (t, ward, id2, what, qty, said, exp = "") => ({ Time: stamp(t), Ward: ward, Item: NAME[id2], "What happened": what, Qty: qty, "Expiry date": exp, "What was said": said });
+  const row = (t, ward, id2, what, qty, said, exp = "") => ({ Time: stamp(t), Ward: ward, Item: NAME2[id2], "What happened": what, Qty: qty, "Expiry date": exp, "What was said": said });
   const out = [];
-  for (const [w, st] of Object.entries(OPENING)) for (const [id2, q] of Object.entries(st)) out.push(row(at(0), w, id2, "Counted", q, `Tuna ${NAME[id2].toLowerCase()} ${q}`));
-  for (let d = 0; d < 14; d++) for (const [w, use] of Object.entries(DAILY)) Object.entries(use).forEach(([id2, q], j) => out.push(row(at(d, 6, j), w, id2, "Used", q, `Tumetumia ${NAME[id2].toLowerCase()} ${q}`)));
+  for (const [w, st] of Object.entries(OPENING)) for (const [id2, q] of Object.entries(st)) out.push(row(at(0), w, id2, "Counted", q, `Tuna ${NAME2[id2].toLowerCase()} ${q}`));
+  for (let d = 0; d < 14; d++) for (const [w, use] of Object.entries(DAILY)) Object.entries(use).forEach(([id2, q], j) => out.push(row(at(d, 6, j), w, id2, "Used", q, `Tumetumia ${NAME2[id2].toLowerCase()} ${q}`)));
   const soon = stamp(new Date(Date.now() + 16 * 864e5)).slice(0, 10);
   out.push(row(at(4, 5, 30), "Maternity", "oxytocin", "Received", 60, "Received 60 oxytocin", soon));
   out.push(row(at(6, 4, 30), "Female Medical", "paracetamol", "Received", 1e3, "Tumepokea paracetamol 1000", "2027-06-01"));
@@ -1197,13 +1502,13 @@ function cleanWards(input) {
 }
 var validSheetLink = (u) => /^https:\/\/script\.google\.com\/(a\/macros\/[A-Za-z0-9.-]+\/)?macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/.test(u.trim());
 var validSheetUrl = (u) => /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+/.test(u.trim());
-async function testSheet(link, secret) {
-  link = link.trim();
+async function testSheet(link2, secret) {
+  link2 = link2.trim();
   secret = secret.trim();
-  if (!validSheetLink(link)) return { ok: false, message: "That doesn't look like a web app link. It starts with https://script.google.com/macros/s/ and ends with /exec." };
+  if (!validSheetLink(link2)) return { ok: false, message: "That doesn't look like a web app link. It starts with https://script.google.com/macros/s/ and ends with /exec." };
   if (secret.length < 12) return { ok: false, message: "Paste the secret from Script properties (HATUA_SECRET). It is a long text." };
   try {
-    const r = await fetch(`${link}?${new URLSearchParams({ secret, tab: "_meta" })}`, { redirect: "follow", signal: AbortSignal.timeout(15e3) });
+    const r = await fetch(`${link2}?${new URLSearchParams({ secret, tab: "_meta" })}`, { redirect: "follow", signal: AbortSignal.timeout(15e3) });
     const text = await r.text();
     let d;
     try {
@@ -1429,8 +1734,8 @@ async function pause(u) {
   const decideUrl = `${siteUrl()}/api/auth/decide`;
   if (mailReady()) {
     try {
-      const link = (c) => `${decideUrl}?choice=${c}&token=${encodeURIComponent(token)}`;
-      if (await sendMail(adminMail(to, { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link("yes"), link("no")))) return;
+      const link2 = (c) => `${decideUrl}?choice=${c}&token=${encodeURIComponent(token)}`;
+      if (await sendMail(adminMail(to, { email, name: String(u.Name || ""), role: String(u.Role || ""), at }, link2("yes"), link2("no")))) return;
     } catch (e) {
       console.error("[HatuaCare] couldn't email the admin:", e);
     }
@@ -1503,6 +1808,8 @@ var PATIENT_COLS = [
   "Ward",
   "Bed",
   "IP No.",
+  "Patient name",
+  "Patient ID",
   "What happened",
   "BP",
   "Pulse",
@@ -1551,6 +1858,8 @@ function patientToSheet(r) {
     Ward: v(r.ward),
     Bed: v(r.bed),
     "IP No.": v(r.patient_ref),
+    "Patient name": v(r.patient_name),
+    "Patient ID": v(r.patient_id),
     "What happened": PATIENT_EVENT[String(r.event || "observation")] || r.event,
     BP: bp,
     Pulse: v(r.pulse_bpm),
@@ -1580,6 +1889,8 @@ function patientFromSheet(r) {
     ward: r.Ward || "",
     bed: r.Bed || "",
     patient_ref: r["IP No."] || "",
+    patient_name: r["Patient name"] || "",
+    patient_id: r["Patient ID"] || "",
     event: PE[String(r["What happened"] || "").toLowerCase()] || "observation",
     pulse_bpm: num(r.Pulse),
     temp_c: num(r["Temp \xB0C"]),
@@ -1627,6 +1938,19 @@ function itemFromSheet(r) {
     unit_weight_kg: r["Weight per unit (kg)"] || 0,
     waste_stream: r["Waste type"] || "general"
   };
+}
+var ID_LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+function newPatientId() {
+  const b = new Uint8Array(6);
+  crypto.getRandomValues(b);
+  return "HC-" + [...b].map((x) => ID_LETTERS[x % ID_LETTERS.length]).join("");
+}
+function assignPatientId(row, earlier) {
+  if (String(row.patient_id || "").trim()) return { ...row, patient_id: String(row.patient_id).trim().toUpperCase() };
+  if (!row.patient_ref && !row.patient_name) return row;
+  const ref = String(row.patient_ref || "").toUpperCase();
+  const same = ref ? [...earlier].reverse().find((r) => String(r.patient_ref || "").toUpperCase() === ref && r.patient_id) : void 0;
+  return { ...row, patient_id: same ? same.patient_id : newPatientId() };
 }
 
 // server/lib/numwords.ts
@@ -1802,8 +2126,8 @@ var NUMBER_KEYS = [
   "contractions_per_10min"
 ];
 var GREETING = {
-  en: "Hi! I'm listening. Which bed is this, and the IP number? Never the patient's name.",
-  sw: "Habari! Nakusikiliza. Ni kitanda gani, na namba ya IP? Usiseme jina la mgonjwa."
+  en: "Hi! I'm listening. Which bed is this, and the IP number? Type her name on the check screen.",
+  sw: "Habari! Nakusikiliza. Ni kitanda gani, na namba ya IP? Andika jina lake kwenye ukurasa wa kukagua."
 };
 var SAYS_SKIP = /\b(skip|don'?t have|not taken|no idea|none|nothing|sina|sijui|hakuna|haijapimwa|ruka)\b/i;
 var SAYS_DONE = /\b(that'?s all|that is all|done|finish(ed)?|save it|basi|imetosha|maliza|nimemaliza)\b/i;
@@ -1917,12 +2241,12 @@ done: true when the missing list is empty, or she says that's all, basi or imeto
 
 Rules:
 - Reply in the language she uses: English, Kiswahili or a mix.
-- Never ask for or repeat a patient's name. If she says one, don't repeat it; remind her to use the bed and IP number.
+- Never ask for or repeat a patient's name. The nurse types the name on the check screen, and it is hidden from you as [name]. If you see [name], leave it out of fields.
 - Don't give a diagnosis or a drug dose. HatuaCare shows the warnings itself.`;
 async function askModel(messages, ward, have, still) {
   const c = config();
   if (!c.key) return null;
-  const filled = Object.entries(toRow(have)).filter(([k, x]) => has(x) && !["transcript", "recorded_at", "flags", "news_score", "notes"].includes(k)).map(([k, x]) => `${k}=${x}`).join(", ");
+  const filled = Object.entries(toRow(have)).filter(([k, x]) => has(x) && !["transcript", "recorded_at", "flags", "news_score", "notes", "patient_name"].includes(k)).map(([k, x]) => `${k}=${x}`).join(", ");
   try {
     const r = await fetch(`${c.url}/chat/completions`, {
       method: "POST",
@@ -1934,7 +2258,8 @@ async function askModel(messages, ward, have, still) {
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: SYSTEM },
-          ...messages,
+          // the patient's name never goes to the AI service
+          ...messages.map((m) => ({ ...m, content: withoutName(m.content) })),
           { role: "system", content: `Ward: ${ward || "not said"}. Filled so far: ${filled || "nothing"}. Still missing, in order: ${still.map((k) => QUESTIONS[k].label).join(", ") || "nothing"}. Keys for the missing list: ${still.join(", ") || "none"}.` }
         ]
       })
@@ -2116,7 +2441,7 @@ var words_default = {
       can_add: false
     },
     Patients: {
-      what: "Every patient note a nurse spoke and approved, one row per note. Find a patient by bed or IP number. Names are never saved.",
+      what: "Every patient note a nurse spoke and approved, one row per note. Find a patient by name, Patient ID, bed or IP number. Names stay in this sheet and are never sent to an AI service.",
       breakdown: [
         {
           term: "What happened",
@@ -2191,16 +2516,28 @@ var words_default = {
       Link: "https://docs.google.com/forms/d/e/1FAIpQLSd_j-zLTYr8w69gEfFEcRL58zguhUh_x19EQKeudfkD19ZKyw/viewform"
     },
     {
-      Source: "10Alytics Global Hackathon 2026: Health Track brief and dataset",
-      "Used for": "The challenge question and the 32-country case study",
-      Notes: "Synthetic data. Not to be cited as real-world evidence.",
-      Link: "https://drive.google.com/drive/folders/1yzjchjj5GMOLUcM-bXeISxjlqzgCXSly"
+      Source: "Ministry of Health: Basic Obstetric Protocols (2026)",
+      "Used for": "Every clinical answer from the Advisor, with the page number",
+      Notes: "Summarised in our own words in hatuacare/data/guidelines.json. Not yet checked by a Kenyan midwife.",
+      Link: "https://www.health.go.ke/sites/default/files/2026-02/Basic%20Obstetric%20Protocols%202026_shareable_DO%20NOT%20USE%20FOR%20PRINT.pdf"
     },
     {
-      Source: "10Alytics Global Hackathon 2026",
-      "Used for": "Dates, rules, prizes",
+      Source: "Digital Health Act, 2023 and the 2025 Digital Health regulations",
+      "Used for": "How patient records, names and IDs are handled; DHA certification",
+      Notes: "A tool holding real patient records needs Digital Health Agency certification.",
+      Link: "https://new.kenyalaw.org/akn/ke/act/2023/15/eng@2023-11-24"
+    },
+    {
+      Source: "Digital Health Agency (DHA)",
+      "Used for": "Standards, certification and the Client Registry",
       Notes: "",
-      Link: "https://www.10alytics.io/hackathon"
+      Link: "https://dha.go.ke/resource"
+    },
+    {
+      Source: "Health Track case-study dataset (simulated)",
+      "Used for": "The 32-country case study in analysis/",
+      Notes: "Synthetic data. Not to be cited as real-world evidence.",
+      Link: "https://drive.google.com/drive/folders/1yzjchjj5GMOLUcM-bXeISxjlqzgCXSly"
     },
     {
       Source: "Health System Recovery Dashboard (our analysis)",
@@ -2222,7 +2559,7 @@ var words_default = {
     },
     {
       Source: "Kenya Data Protection Act, 2019",
-      "Used for": "No patient names; health data handled as sensitive",
+      "Used for": "Patient names and IDs handled as sensitive personal data; names never sent to an AI service",
       Notes: "",
       Link: "https://new.kenyalaw.org/akn/ke/act/2019/24"
     },
@@ -2549,6 +2886,14 @@ async function handle(req, ws) {
       const out = { saved_on_device: !linked(), sent: 0, queued: 0, rows: {} };
       if (isNote) {
         row.approved_by_role = who;
+        let earlier = [];
+        if (!row.patient_id && row.patient_ref) {
+          try {
+            earlier = (await load(["notes"])).notes;
+          } catch {
+          }
+        }
+        Object.assign(row, assignPatientId(row, earlier));
         const r = await append("Patients", PATIENT_COLS, [patientToSheet(row)]);
         out.sent = Number(out.sent) + 1;
         out.rows.Patients = r.first;
@@ -2563,6 +2908,7 @@ async function handle(req, ws) {
         out.rows.Supplies = r.first;
       }
       out.stock_rows = supplies.length;
+      if (isNote) out.patient_id = row.patient_id || "";
       if (ws && !ws.steps.note) {
         ws.steps.note = true;
         await saveWs(ws);

@@ -36,9 +36,16 @@ export function HandoverPanel({ active }: { active: boolean }) {
               className={`rounded-lg border p-4 ${flagged ? "border-destructive/50 bg-destructive/5" : ""}`}
             >
               <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="font-medium">
-                  {c.ward || "Ward"} · Bed {c.bed}
-                </p>
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {c.ward || "Ward"} · Bed {c.bed}{c.name ? ` · ${c.name}` : ""}
+                  </p>
+                  {(c.patient_id || c.ip) && (
+                    <p className="text-xs text-muted-foreground">
+                      {[c.patient_id && `Patient ID ${c.patient_id}`, c.ip && `IP ${c.ip}`].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
+                </div>
                 <Badge variant={flagged ? "destructive" : "secondary"}>
                   {flagged ? <AlertTriangle /> : <CheckCircle2 />}
                   {c.recommendation}

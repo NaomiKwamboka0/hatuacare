@@ -18,7 +18,7 @@ from pydantic import BaseModel
 import time
 from datetime import date as _d
 
-from . import advisor, alerts as alerts_mod, auth, jarvis, sheet_views, store
+from . import advisor, alerts as alerts_mod, auth, jarvis, sheet_schema, sheet_views, store
 from .extract import extract
 from .reports import capacity, daily_bed_return, sbar_handover
 from .supplies import extract_supplies, load_catalogue, stock_status, to_rows, waste_summary
@@ -218,7 +218,9 @@ def api_approve(body: ApproveIn):
     facility = os.environ.get("HATUA_FACILITY", "")
     if is_note:
         row["approved_by_role"] = body.approved_by_role
+        row = sheet_schema.assign_patient_id(row, store.read_local() if row.get("patient_ref") else [])
         r = store.save("Ward_Notes", [row])
+        result["patient_id"] = row.get("patient_id", "")
         result["sent"] += r.get("sent", 0)
         result["queued"] += r.get("queued", 0)
     if supplies:

@@ -71,7 +71,7 @@ st["A1"] = "HatuaCare ward sheet"
 st["A1"].font = TITLE
 st["A2"] = "Nurses speak. HatuaCare writes here only after the nurse approves. Click a tab name to open it."
 st["A2"].font = BODY
-st["A3"] = "The rows dated 16 to 29 Nov 2026 are made-up examples. Delete them before real use. No patient names, ever."
+st["A3"] = "The rows dated 16 to 29 Nov 2026 are made-up examples. Delete them before real use. Names and IDs here are made up."
 st["A3"].font = Font(name=F, size=11, bold=True, color="B42318")
 r = 5
 for tab in ["Summary", "Stock", "Patients", "Supplies", "Items", "Sources"]:
@@ -260,7 +260,8 @@ sm["A1"] = "Ward summary"
 sm["A1"].font = TITLE
 sm["A2"] = "Works itself out from Patients, Supplies and Items. Nothing to type here."
 sm["A2"].font = NOTE
-P = {k: f"Patients!${c}$2:${c}${N}" for k, c in zip(["ip", "what"], "DE")}
+_PL = {h: chr(ord("A") + i) for i, h in enumerate(PATIENT_COLS)}  # column letters follow PATIENT_COLS
+P = {k: f"Patients!${_PL[h]}$2:${_PL[h]}${N}" for k, h in [("ip", "IP No."), ("what", "What happened")]}
 price = f"SUMIF(Items!$A$2:$A$200,{S['item']},Items!$C$2:$C$200)"
 weight = f"SUMIF(Items!$A$2:$A$200,{S['item']},Items!$E$2:$E$200)"
 burned = f"SUMIF(Items!$A$2:$A$200,{S['item']},Items!$H$2:$H$200)"

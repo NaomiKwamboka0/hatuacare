@@ -55,6 +55,7 @@ export function handover(rows: R[]) {
     if (["discharge", "death", "transfer"].includes(String(r.event))) continue
     cards.push({
       bed: String(r.bed || r.patient_ref || "?"), ward: String(r.ward || ""),
+      name: String(r.patient_name || ""), patient_id: String(r.patient_id || ""), ip: String(r.patient_ref || ""),
       situation: String(r.flags || "") || "Stable on last check",
       background: String(r.notes || "") || String(r.transcript || "").slice(0, 160),
       assessment: vitals(r) + (r.news_score !== null && r.news_score !== undefined && r.news_score !== "" ? `; NEWS ${r.news_score}` : ""),

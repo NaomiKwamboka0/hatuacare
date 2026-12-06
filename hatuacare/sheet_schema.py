@@ -8,11 +8,12 @@ at the edge, here, so the sheet can stay simple.
 from __future__ import annotations
 
 import re
+import secrets
 
 # internal table → tab name in the sheet
 TAB = {"Ward_Notes": "Patients", "Stock_Ledger": "Supplies", "Stock_Items": "Items"}
 
-PATIENT_COLS = ["Time", "Ward", "Bed", "IP No.", "What happened", "BP", "Pulse", "Temp °C", "SpO2 %",
+PATIENT_COLS = ["Time", "Ward", "Bed", "IP No.", "Patient name", "Patient ID", "What happened", "BP", "Pulse", "Temp °C", "SpO2 %",
                 "Other readings", "Warning", "Medicine given", "Note", "Approved by"]
 SUPPLY_COLS = ["Time", "Ward", "Item", "What happened", "Qty", "Expiry date", "What was said"]
 ITEM_COLS = ["Item", "Unit", "Price (KSh)", "Days to deliver", "Weight per unit (kg)", "Waste type", "Other names"]
@@ -41,6 +42,7 @@ def to_sheet(table: str, r: dict) -> dict:
         other = " · ".join(f"{lab} {r[k]}{unit}" for k, lab, unit in OTHER if r.get(k) not in (None, ""))
         return {"Time": str(r.get("recorded_at", "")).replace("T", " "), "Ward": _v(r.get("ward")), "Bed": _v(r.get("bed")),
                 "IP No.": _v(r.get("patient_ref")),
+                "Patient name": _v(r.get("patient_name")), "Patient ID": _v(r.get("patient_id")),
                 "What happened": PATIENT_EVENT.get(r.get("event") or "observation", r.get("event")),
                 "BP": bp, "Pulse": _v(r.get("pulse_bpm")), "Temp °C": _v(r.get("temp_c")),
                 "SpO2 %": _v(r.get("spo2_pct")), "Other readings": other, "Warning": _v(r.get("flags")),
@@ -69,7 +71,8 @@ def _num(x):
 def from_sheet(table: str, r: dict) -> dict:
     if table == "Ward_Notes":
         out = {"recorded_at": r.get("Time", ""), "ward": r.get("Ward", ""), "bed": r.get("Bed", ""),
-               "patient_ref": r.get("IP No.", ""),
+               "patient_ref": r.get("IP No.", ""), "patient_name": r.get("Patient name", ""),
+               "patient_id": r.get("Patient ID", ""),
                "event": _PE.get(str(r.get("What happened", "")).lower(), "observation"),
                "pulse_bpm": _num(r.get("Pulse")), "temp_c": _num(r.get("Temp °C")), "spo2_pct": _num(r.get("SpO2 %")),
                "flags": r.get("Warning", ""), "medications": r.get("Medicine given", ""),
@@ -95,3 +98,22 @@ def from_sheet(table: str, r: dict) -> dict:
                 "lead_time_days": r.get("Days to deliver") or 7, "unit_cost_ksh": r.get("Price (KSh)") or 0,
                 "unit_weight_kg": r.get("Weight per unit (kg)") or 0, "waste_stream": r.get("Waste type") or "general"}
     raise ValueError(table)
+
+
+ID_LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no 0/O, 1/I/L, U: easy to read aloud and copy by hand
+
+
+def new_patient_id() -> str:
+    """A new HatuaCare Patient ID, like HC-7K3P9Q. Used only when the hospital has no number of its own for her."""
+    return "HC-" + "".join(secrets.choice(ID_LETTERS) for _ in range(6))
+
+
+def assign_patient_id(row: dict, earlier: list[dict]) -> dict:
+    """Keep the ID the nurse typed; else reuse the one on an earlier note with the same IP number; else make one."""
+    if str(row.get("patient_id") or "").strip():
+        return {**row, "patient_id": str(row["patient_id"]).strip().upper()}
+    if not row.get("patient_ref") and not row.get("patient_name"):
+        return row
+    ref = str(row.get("patient_ref") or "").upper()
+    same = next((r for r in reversed(earlier) if ref and str(r.get("patient_ref") or "").upper() == ref and r.get("patient_id")), None)
+    return {**row, "patient_id": same["patient_id"] if same else new_patient_id()}

@@ -89,6 +89,7 @@ def sbar_handover(rows: Iterable[dict]) -> list[dict]:
         cards.append({
             "bed": r.get("bed") or r.get("patient_ref") or "?",
             "ward": r.get("ward", ""),
+            "name": r.get("patient_name") or "", "patient_id": r.get("patient_id") or "", "ip": r.get("patient_ref") or "",
             "situation": r.get("flags") or "Stable on last check",
             "background": r.get("notes") or r.get("transcript", "")[:160],
             "assessment": _vitals(r) + (f"; NEWS {r['news_score']}" if r.get("news_score") not in (None, "") else ""),
