@@ -3,6 +3,7 @@ import * as advisor from "./lib/advisor"
 import * as alerts from "./lib/alerts"
 import * as auth from "./lib/auth"
 import { extract, nowLocal, toRow } from "./lib/extract"
+import * as kardex from "./lib/kardex"
 import { handover } from "./lib/reports"
 import { ITEM_COLS, PATIENT_COLS, SUPPLY_COLS, assignPatientId, itemFromSheet, patientFromSheet, patientToSheet, supplyFromSheet, supplyToSheet } from "./lib/schema"
 import { runWs, type Ws } from "./lib/ctx"
@@ -173,6 +174,35 @@ async function handle(req: Request, ws: Ws | null) {
       return json(out)
     }
 
+
+    // ---------------------------------------------------------- Kardex: the patient list and the shift notes
+    if (path === "/kardex") {
+      const [plist, notes] = await Promise.all([readTab("Patient list"), readTab("Shift notes")])
+      return json({ patients: kardex.latestPatients(plist), notes: notes.slice(-500).reverse(), shift: kardex.shiftAt(nowLocal()),
+        options: { sexes: kardex.SEXES, statuses: kardex.STATUSES, shifts: kardex.SHIFTS, conditions: kardex.CONDITIONS, flags: kardex.SAFETY_FLAGS, no_allergies: kardex.NO_ALLERGIES } })
+    }
+    if (path === "/kardex/patient" && method === "POST") {
+      try {
+        const known = kardex.latestPatients(await readTab("Patient list"))
+        const row = kardex.patientRow(body, me?.name || who, nowLocal(), known)
+        const r = await append("Patient list", kardex.PATIENT_LIST_COLS, [row])
+        return json({ ok: true, patient: row, row: r.first, saved_on_device: !linked() })
+      } catch (e) {
+        if (e instanceof kardex.KardexError) return json({ ok: false, detail: e.message }, 400)
+        throw e
+      }
+    }
+    if (path === "/kardex/note" && method === "POST") {
+      try {
+        const [plist, notes] = await Promise.all([readTab("Patient list"), readTab("Shift notes")])
+        const row = kardex.noteRow(body, { name: me?.name || "", role: who }, nowLocal(), kardex.latestPatients(plist), notes)
+        const r = await append("Shift notes", kardex.NOTE_COLS, [row])
+        return json({ ok: true, note: row, row: r.first, saved_on_device: !linked() })
+      } catch (e) {
+        if (e instanceof kardex.KardexError) return json({ ok: false, detail: e.message }, 400)
+        throw e
+      }
+    }
 
     // ---------------------------------------------------------- set-up (only the person who signed the facility up can change it)
     if (path === "/onboard") {
